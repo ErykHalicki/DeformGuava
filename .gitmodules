@@ -1,0 +1,10 @@
+[submodule "genesis-world"]
+	path = genesis-world
+	url = https://github.com/ErykHalicki/genesis-world.git
+	branch = rod-solver
+[submodule "DLO-Lab"]
+	path = DLO-Lab
+	url = https://github.com/UMass-Embodied-AGI/DLO-Lab.git
+[submodule "guava-release"]
+	path = guava-release
+	url = https://github.com/hdacnw/guava-release.git

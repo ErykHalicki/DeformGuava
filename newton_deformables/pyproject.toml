@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "newton-deformables"
+version = "0.1.0"
+description = "DaXBench-style deformable manipulation tasks on Newton's implicit MPM solver, with a guava-compatible environment."
+requires-python = ">=3.10"
+dependencies = [
+  "newton[sim,importers]==1.8.0",
+  "numpy>=1.26",
+  "scipy",
+  "imageio[ffmpeg]",
+  "gitpython",
+]
+
+[project.optional-dependencies]
+guava = ["pybullet", "viser", "pillow", "pyyaml", "tyro"]
+
+[tool.setuptools.packages.find]
+include = ["newton_deformables*"]

@@ -1,0 +1,17 @@
+.venv*/
+__pycache__/
+*.egg-info/
+scratch/
+newton_deformables/outputs/
+related_work/*.aux
+related_work/*.log
+related_work/*.out
+related_work/*.fls
+related_work/*.fdb_latexmk
+related_work/*.blg
+related_work/*.bbl
+genesis_rod/examples/*.npy
+genesis_rod/examples/*.png
+genesis_rod/examples/video/
+*.log
+.jobid
