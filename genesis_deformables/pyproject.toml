@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "genesis-deformables"
+version = "0.1.0"
+description = "DaXBench-style deformable manipulation tasks on Genesis (DLO-Lab rods, PBD cloth, SPH liquid), with a guava-compatible environment."
+requires-python = ">=3.10"
+dependencies = ["genesis-world", "numpy>=1.26", "scipy", "trimesh", "imageio[ffmpeg]"]
+
+[tool.setuptools.packages.find]
+include = ["genesis_deformables*"]
+
+[tool.setuptools.package-data]
+genesis_deformables = ["assets/**/*.obj", "assets/**/*.md"]
