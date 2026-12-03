@@ -258,6 +258,7 @@ class ThreadRing(RopeManipTask):
     def sim_settings(self):
         s = super().sim_settings()
         s.table_friction = self.table_friction
+        s.rope_grasp = "pin"
         return s
 
     def build(self, scene: GenesisScene, rng):

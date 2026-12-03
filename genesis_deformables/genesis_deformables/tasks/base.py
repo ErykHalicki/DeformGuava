@@ -39,6 +39,7 @@ class Task:
     instruction = ""
     horizon = 100000
     video_camera: CameraPose | None = None
+    particles = False
 
     def sim_settings(self) -> SimSettings:
         return SimSettings()

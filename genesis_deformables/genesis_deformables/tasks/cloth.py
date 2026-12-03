@@ -56,6 +56,7 @@ class ClothGrasp:
 
 
 class ClothTask(Task):
+    particles = True
     success_distance = 0.014
     video_camera = look_at((0.76, -0.52, 1.30), (0.06, 0.0, 0.80), 38)
     color = (0.20, 0.45, 0.80)

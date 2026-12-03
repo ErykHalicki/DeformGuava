@@ -12,6 +12,8 @@ Layout (YAML):
            oracle: false}                    # oracle: scripted tool calls from genesis_deformables/oracle.py
     sim:                                     # one batched sim process per entry (device: cpu for logic tests)
       - {device: rtx2060, n_envs: 6, pool_procs: 1}   # pool_procs: guava_eval.py processes for tasks that cannot batch
+      - {device: v100, worlds: cpu, n_envs: 8}        # worlds: cpu = n_envs single-core CPU worlds, one per trial,
+                                                      # rendering on the device; tasks with particles stay batched on it
     vlm: {device: v100, offload: auto, gb: 13.5, port: 8000, max_batch: 16}    # a guava checkpoint served here, or
         # {url: https://host/v1, model: name, api_key_env: NAME}   the checkpoint served elsewhere (key optional), or
         # {provider: openrouter, model: anthropic/claude-opus-5.5}  a hosted general model (openrouter | openai);
@@ -206,6 +208,8 @@ def main():
                    "--batch", str(s["n_envs"]), "--pool-procs", str(s.get("pool_procs", 1))] + common
             if g is None:
                 cmd.append("--cpu")
+            if s.get("worlds") == "cpu":
+                cmd.append("--cpu-worlds")
             print(f"{time.strftime('%T')} sim{w} ({'cpu' if g is None else g['name']}, {s['n_envs']} envs) {task}",
                   flush=True)
             with open(logs / f"sim{w}_{task}.log", "a") as log:

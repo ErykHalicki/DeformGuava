@@ -26,6 +26,7 @@ class PourWater(Task):
     daxbench_name = "Pour-Water"
     instruction = "Pour the water from the cup into the bowl."
     liquid_name = "water"
+    particles = True
     fill = 0.55
     success_fraction = 0.75
     video_camera = look_at((0.64, 0.74, 1.25), (0.0, 0.02, 0.88), 38)

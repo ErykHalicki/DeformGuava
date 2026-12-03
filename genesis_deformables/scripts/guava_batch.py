@@ -16,6 +16,7 @@ import argparse
 import io
 import json
 import os
+import queue
 import subprocess
 import sys
 import threading
@@ -228,8 +229,12 @@ def run_batched(a, trials, task_dir: Path):
     print(json.dumps(stats), flush=True)
 
 
-def run_pool(a, trials, task_dir: Path):
+def run_pool(a, trials, task_dir: Path, cores=None):
+    """One guava_eval.py process per trial. With cores, each runs on the Genesis CPU backend pinned to a free core."""
     here = Path(__file__).resolve().parent
+    free = queue.Queue()
+    for c in cores or ():
+        free.put(c)
     passthrough = ["--model", a.model, "--sam3-url", a.sam3_url, "--system-prompt",
                    str(a.system_prompt), "--camera", a.camera, "--size", str(a.size), "--max-actions",
                    str(a.max_actions), "--max-decisions", str(a.max_decisions), "--settle", str(a.settle),
@@ -242,15 +247,26 @@ def run_pool(a, trials, task_dir: Path):
         d = claim(task_dir, k)
         if d is None:
             return
-        with open(d / "log.txt", "w") as log:
-            p = subprocess.run([sys.executable, "-u", str(here / "guava_eval.py"), "--task", a.task, "--episodes", "1",
-                                "--seed-base", str(k), "--output-dir", str(d / "run")] + passthrough,
-                               stdout=log, stderr=subprocess.STDOUT, cwd=here.parent,
-                               env=dict(os.environ, GENESIS_BACKEND="cpu") if a.cpu else None)
+        cmd = [sys.executable, "-u", str(here / "guava_eval.py"), "--task", a.task, "--episodes", "1",
+               "--seed-base", str(k), "--output-dir", str(d / "run")] + passthrough
+        env = dict(os.environ, GENESIS_BACKEND="cpu") if a.cpu or cores else None
+        core = free.get() if cores else None
+        if core is not None:
+            cmd = ["taskset", "-c", str(core)] + cmd
+            env["OMP_NUM_THREADS"] = "1"
+        try:
+            with open(d / "log.txt", "w") as log:
+                p = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=here.parent, env=env)
+        finally:
+            if core is not None:
+                free.put(core)
         (d / "exit").write_text(f"{p.returncode}\n")
         print(f"{time.strftime('%T')} {a.task} trial {k} exit {p.returncode}", flush=True)
 
-    with ThreadPoolExecutor(a.pool_procs or a.batch) as ex:
+    n = a.pool_procs or a.batch
+    if cores:
+        n = min(a.batch if batchable(a.task) else n, len(cores))
+    with ThreadPoolExecutor(n) as ex:
         list(ex.map(one, trials))
 
 
@@ -281,6 +297,10 @@ def main():
     ap.add_argument("--output-dir", type=Path, required=True)
     ap.add_argument("--oracle", action="store_true", help="replace the model with genesis_deformables.oracle plans")
     ap.add_argument("--cpu", action="store_true", help="Genesis CPU backend (for logic tests)")
+    ap.add_argument("--cpu-worlds", action="store_true",
+                    help="one guava_eval.py process per trial on the Genesis CPU backend, each pinned to its own core "
+                         "of this process's affinity, --batch at a time (--pool-procs for tasks that cannot batch); "
+                         "cameras still render on the visible GPU. Tasks with particles run as without it")
     a = ap.parse_args()
     if a.cpu:
         cpu_backend(a.task)
@@ -291,6 +311,10 @@ def main():
         print("nothing to run: every trial directory exists")
         return
     sys.stdout, sys.stderr = _ThreadLog(sys.stdout), _ThreadLog(sys.stderr)
+    if a.cpu_worlds and not TASKS[a.task].particles:
+        cores = sorted(os.sched_getaffinity(0))
+        print(f"{a.task}: one CPU world per trial on cores {cores}", flush=True)
+        return run_pool(a, trials, task_dir, cores)
     if not batchable(a.task):
         print(f"{a.task} cannot share a batched scene; running one guava_eval.py process per trial, "
               f"{a.pool_procs or a.batch} at a time", flush=True)
