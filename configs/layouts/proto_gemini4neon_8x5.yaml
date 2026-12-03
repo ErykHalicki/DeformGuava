@@ -1,0 +1,12 @@
+out: outputs/guava/proto_gemini4neon_cachefix
+tasks: {genesis_can_in_bin: 5, genesis_cube_stack_reverse: 5, genesis_separate_ropes: 5, genesis_thread_ring: 5,
+        genesis_wrap_post: 5, genesis_shell_game: 5, genesis_pour_mug: 5, genesis_fold_tshirt: 5}
+mode: auto
+eval: {max_actions: 30, max_decisions: 30, record_video: true, camera: frontview, size: 512, settle: 20, video_size: 256, video_fps: 5,
+       system_prompt: configs/prompts/hosted_plan_tags.txt}
+sim:
+  - {device: rtx2060, worlds: cpu, n_envs: 9, pool_procs: 3}
+vlm: {provider: openrouter, model: google/gemini-4-neon, pin_provider: google-vertex/global}
+sam3: {device: v100, gb: 3.5, port: 8114}
+sim_gb: {base: 0.8, per_env: 0.03}
+slurm: {cpus: 12, mem: 26000, time: "12:00:00"}

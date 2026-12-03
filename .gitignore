@@ -4,6 +4,5 @@ __pycache__/
 scratch/
 *.log
 .jobid
-genesis_deformables/outputs/
-genesis_deformables/*.npy
+outputs/
 .cache/

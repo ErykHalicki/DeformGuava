@@ -1,4 +1,4 @@
 [submodule "genesis-world"]
-	path = genesis-world
+	path = third_party/genesis-world
 	url = https://github.com/ErykHalicki/genesis-world.git
 	branch = rod-solver

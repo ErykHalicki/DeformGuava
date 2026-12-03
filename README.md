@@ -1,33 +1,47 @@
 # DeformGuava
 
-DaXBench-style deformable manipulation tasks for guava agents.
+Deformable and rigid single-arm manipulation tasks on Genesis, driven by guava's tool-calling VLM harness. Teacher
+rollouts (hosted models such as Gemini) are evaluated here and exported as a ShareGPT dataset for fine-tuning a
+student.
 
 | Path | Contents |
 | --- | --- |
-| `genesis-world/` | Submodule: Genesis 1.5 fork, branch `rod-solver`, with the DLO-Lab rope solver (`genesis/engine/solvers/rod_solver.py`). |
-| `genesis_deformables/` | Single-arm deformable tasks on Genesis (rope, cloth and shirt folding, pouring) with a guava-compatible environment, scripted demos, and the scripts that run guava on them in parallel (`scripts/guava_pool.sh`, summarized by `scripts/guava_results.py`) and rebuild pyuipc for the V100 (`scripts/build_pyuipc.sh`). |
-| `.venv` | The Python 3.12 environment for the Genesis fork and the tasks. |
-| `genesis-world/examples/rod/` | DLO-Lab's `grasp_rod` and `quick_example` ported to Genesis 1.5 (`*_port.py`), the same scripts on DLO-Lab's Genesis 1.0 (`*_ref.py`), a thick-rope friction grasp, a trajectory comparison and state/setter/render checks. |
-| `guava-release/` | Vendored guava agent harness ([hdacnw/guava-release](https://github.com/hdacnw/guava-release) @ `8eeed90`), with SAM3 ([facebookresearch/sam3](https://github.com/facebookresearch/sam3) @ `967fdd6`, `patches/sam3-importlib-resources.patch` applied) in `third_party/sam3`. robosuite, GraspGen and README media are dropped. |
+| `src/deform_guava/sim/` | Genesis scene, Franka, cameras, the robot env (`env.py`), batched multi-env scenes (`batched.py`) and the tasks (`tasks/`: rope, cloth, T-shirt, pouring, rigid). Rigid tasks use robosuite's object assets, sparse-fetched into `.cache/robosuite`, with its placement samplers vendored in `robosuite_assets.py`. |
+| `src/deform_guava/demos/` | Scripted expert demos and the oracle that replays them as tool calls. |
+| `src/deform_guava/agent/` | The guava harness: tools, IK and arm control, SAM3 perception client, hosted-model clients, and the episode loop (`engine/episode.py`) and gym-style `RolloutEnv`. |
+| `src/deform_guava/eval/` | `run` (one task, one process), `batch` (one task on a batched scene or single-core CPU worlds), `launch` (servers and sim workers from a placement layout in `configs/layouts/`), `results` and `page`. |
+| `src/deform_guava/serve/` | Local model servers: the guava VLM (`vlm`, `vlm_batch`) and SAM3 (`sam3`, `sam3_v100`, `sam3_swap`), which can time-share one GPU (`gpu_swap`). |
+| `src/deform_guava/train/` | `export` (eval episodes to ShareGPT), per-student adapters in `students/` (Qwen3.5 native, ms-swift), and the GRPO sim server and ms-swift plugin. |
+| `configs/` | System prompts, placement layouts. |
+| `scripts/` | Slurm launchers (`launch.sh`, `run_sft.sh`, `run_grpo.sh`), the pyuipc build, the training requirements, demo rendering. |
+| `third_party/genesis-world` | Submodule: Genesis 1.5 fork, branch `rod-solver`, with the DLO-Lab rope solver (`genesis/engine/solvers/rod_solver.py`). |
+| `third_party/sam3` | SAM3 ([facebookresearch/sam3](https://github.com/facebookresearch/sam3) @ `967fdd6`), with `third_party/sam3-importlib-resources.patch` already applied. |
+
+Outputs go to `outputs/`, caches to `.cache/`; both are ignored by git.
 
 ## Setup
+
+One `pyproject.toml` and `uv.lock`, three environments that never share an install:
 
 ```
 git clone --recurse-submodules https://github.com/ErykHalicki/DeformGuava.git
 cd DeformGuava
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python torch --index-url https://download.pytorch.org/whl/cu126
-uv pip install --python .venv/bin/python -e genesis-world mediapy
+uv sync                                                                        # .venv: sim, eval, export
+UV_PROJECT_ENVIRONMENT=.venv-vlm uv sync --no-default-groups --group vlm       # local guava VLM server
+UV_PROJECT_ENVIRONMENT=.venv-sam3 uv sync --no-default-groups --group sam3     # SAM3 server
+sbatch scripts/build_pyuipc.sh && uv pip install .cache/wheels/pyuipc-*.whl     # IPC cloth (T-shirt) only
 ```
 
-The reference scripts (`*_ref.py`) need DLO-Lab's own Genesis 1.0 (github.com/UMass-Embodied-AGI/DLO-Lab) installed in a second environment; their saved outputs are the `log_*_ref.npy` files.
+`uv sync` removes packages the lock does not list, so after installing pyuipc use `uv run` or `uv sync --inexact`.
+Training (ms-swift, DeepSpeed, vLLM) lives in its own `.venv-train` built from `scripts/requirements-train.txt`.
 
 ## Use
 
 ```
-cd genesis-world/examples/rod
-../../../.venv/bin/python quick_example_port.py -n 1
-../../../.venv/bin/python grasp_rod_thick.py -n 1 -o video
-../../../.venv/bin/python check_state.py
-python compare.py   # after running both the *_port.py and *_ref.py scripts
+bash scripts/launch.sh configs/layouts/proto_gemini4neon_8x5.yaml               # evaluate through Slurm
+python -m deform_guava.eval.results outputs/guava/proto_gemini4neon_cachefix
+python -m deform_guava.train.export outputs/guava/<run> --out outputs/datasets/<name>
+python -m deform_guava.train.students.qwen35 outputs/datasets/<name>/data.jsonl
 ```
+
+Hosted models read their API key from the environment (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`).

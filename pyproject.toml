@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deform-guava"
+version = "0.1.0"
+description = "Deformable and rigid manipulation tasks on Genesis, driven by guava's tool-calling VLM harness, with evaluation and student fine-tuning on teacher rollouts."
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy>=1.26", "Pillow", "requests", "pyyaml", "tyro>=0.8.5"]
+
+[dependency-groups]
+sim = [
+    "genesis-world", "torch==2.14.1", "scipy", "trimesh>=5.0.0", "imageio[ffmpeg]", "pybullet>=3.2.7",
+    "viser>=0.2.0", "openai>=2.33.0", "pyopengl>=3.1.7", "fastapi", "uvicorn[standard]", "httpx",
+]
+vlm = ["torch==2.14.1", "torchvision==0.29.1", "transformers==5.17.0", "accelerate", "safetensors", "einops", "psutil"]
+sam3 = [
+    "sam3", "torch==2.9.1", "torchvision==0.24.1", "numpy<2", "fastapi", "uvicorn[standard]", "einops",
+    "pycocotools>=2.0.11", "scipy", "psutil",
+]
+
+[tool.uv]
+default-groups = ["sim"]
+conflicts = [[{ group = "sim" }, { group = "sam3" }], [{ group = "vlm" }, { group = "sam3" }]]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+override-dependencies = ["nvidia-cuda-nvrtc-cu12>=12.8"]
+
+[tool.uv.sources]
+genesis-world = { path = "third_party/genesis-world", editable = true }
+sam3 = { path = "third_party/sam3", editable = true }
+torch = [{ index = "pytorch-cu126", group = "sim" }, { index = "pytorch-cu126", group = "vlm" }]
+torchvision = [{ index = "pytorch-cu126", group = "vlm" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["deform_guava*"]
+
+[tool.setuptools.package-data]
+"deform_guava.sim" = ["assets/**/*.obj", "assets/**/*.md"]
