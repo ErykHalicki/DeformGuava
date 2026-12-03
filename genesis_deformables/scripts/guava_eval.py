@@ -68,14 +68,24 @@ def task_config(task_name: str, camera: str, size: int, sam3_url: str, video_siz
     }
 
 
+def cache_breakpoint(messages: list[dict]) -> list[dict]:
+    """Mark the end of the prompt for OpenRouter prompt caching: the next call repeats this whole prompt and appends
+    the reply and a new observation, so it reads everything up to here from the cache."""
+    *head, last = messages
+    parts = last["content"] if isinstance(last["content"], list) else [{"type": "text", "text": last["content"]}]
+    return [*head, {**last, "content": [*parts[:-1], {**parts[-1], "cache_control": {"type": "ephemeral"}}]}]
+
+
 class Retrying:
     """Repeats a hosted completion that failed or came back unusable; nothing is executed between attempts."""
 
-    def __init__(self, client, tries=3):
-        self.client, self.tries = client, tries
+    def __init__(self, client, tries=3, cache=False):
+        self.client, self.tries, self.cache = client, tries, cache
         self.chat = SimpleNamespace(completions=self)
 
     def create(self, **kw):
+        if self.cache:
+            kw["messages"] = cache_breakpoint(kw["messages"])
         for attempt in range(self.tries):
             try:
                 return self.client.chat.completions.create(**kw)
@@ -93,19 +103,45 @@ def add_model_arguments(ap):
     ap.add_argument("--provider", default=None, choices=sorted(PROVIDERS),
                     help="hosted general-purpose model through guava's RemoteEvalClient instead of a guava checkpoint")
     ap.add_argument("--api-key-env", default=None, help="environment variable holding the endpoint's API key")
+    ap.add_argument("--reasoning-effort", default=None, choices=["minimal", "low", "medium", "high"],
+                    help="hosted model's native reasoning effort (default: the provider's)")
+    ap.add_argument("--pin-provider", default=None,
+                    help="OpenRouter provider to route every call to, without fallbacks, so calls share one prompt "
+                         "cache (e.g. google-vertex/global)")
+
+
+def openrouter_options(client, effort=None, pin=None):
+    """Request the given native reasoning effort and provider, and save the serving provider and its reasoning
+    summary as the response audit, kept in responses.json but never added to the model's context."""
+    complete = client.provider.complete
+    extra = {**({"reasoning": {"effort": effort}} if effort else {}),
+             **({"provider": {"order": [pin], "allow_fallbacks": False}} if pin else {})}
+
+    def complete_and_keep(messages, **kw):
+        data = complete(messages, **extra, **kw)
+        reasoning = data["choices"][0]["message"].get("reasoning")
+        data["response_audit"] = {**(data.get("response_audit") or {}), "provider": data.get("provider"),
+                                  **({"reasoning": reasoning} if reasoning else {})}
+        return data
+
+    client.provider.complete = complete_and_keep
+    return client
 
 
 def model_client(a):
     if a.provider:
         from guava.inference.remote_eval_client import RemoteEvalClient
         a.vlm_url = a.vlm_url or PROVIDERS[a.provider][0]
-        return Retrying(RemoteEvalClient(a.provider, a.model, a.vlm_url, a.api_key_env))
+        client = RemoteEvalClient(a.provider, a.model, a.vlm_url, a.api_key_env)
+        if a.provider == "openrouter":
+            openrouter_options(client, a.reasoning_effort, a.pin_provider)
+        return Retrying(client, cache=a.provider == "openrouter")
     from openai import OpenAI
     a.vlm_url = a.vlm_url or "http://127.0.0.1:8000/v1"
     key = os.environ.get(a.api_key_env, "") if a.api_key_env else "EMPTY"
     if not key:
         raise RuntimeError(f"{a.api_key_env} is missing")
-    client = OpenAI(base_url=a.vlm_url, api_key=key, timeout=900, max_retries=1)
+    client = OpenAI(base_url=a.vlm_url, api_key=key, timeout=3600, max_retries=1)
     if a.model not in [m.id for m in client.models.list().data]:
         raise ValueError("Requested model is not served")
     return client
@@ -150,6 +186,7 @@ def main():
                                       "initial_settle_steps": a.settle, "frame": "table-aligned",
                                       "parser": "first-call-compatibility-audited", "perception": "sam3",
                                       "grasp": "pca", "temperature": "provider default" if a.provider else 0,
+                                      "reasoning_effort": a.reasoning_effort, "pin_provider": a.pin_provider,
                                       "max_tokens": 8192})
 
     engine = RolloutEngine(effective, system_prompt=prompt, camera_name=a.camera)

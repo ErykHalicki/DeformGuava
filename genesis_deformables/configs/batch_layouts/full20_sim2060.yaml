@@ -1,0 +1,10 @@
+out: outputs/guava/full20
+tasks: {genesis_separate_ropes: 20, genesis_thread_ring: 20, genesis_wrap_post: 20, genesis_cube_stack_reverse: 20, genesis_can_in_bin: 20, genesis_shell_game: 20, genesis_fold_tshirt: 20, genesis_pour_mug: 20}
+mode: auto
+eval: {max_actions: 30, max_decisions: 30, record_video: true, camera: frontview, size: 512, settle: 20, video_size: 256, video_fps: 5}
+sim:
+  - {device: rtx2060, worlds: cpu, n_envs: 9, pool_procs: 3}
+vlm: {device: v100, offload: auto, gb: 13.5, port: 8000, max_batch: 16, mb_per_token: 0.45}
+sam3: {device: v100, offload: auto, gb: 3.5, port: 8114}
+sim_gb: {base: 0.8, per_env: 0.03}
+slurm: {cpus: 12, mem: 26000, time: "48:00:00"}

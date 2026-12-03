@@ -46,6 +46,15 @@ def convert(messages):
     return out
 
 
+def stop_at_turn_end(model, processor):
+    """Stop generation at the chat template's end-of-turn token as well as the model's EOS; checkpoints without a
+    generation_config.json only list <|endoftext|>, so chat replies would otherwise run on into invented turns."""
+    e = model.generation_config.eos_token_id
+    ids = {e} if isinstance(e, int) else set(e or [])
+    ids.add(processor.tokenizer.eos_token_id)
+    model.generation_config.eos_token_id = sorted(i for i in ids if i is not None)
+
+
 def generate(req):
     proc, model = STATE["processor"], STATE["model"]
     msgs = convert(req["messages"])
@@ -124,6 +133,7 @@ def main():
     STATE["processor"] = AutoProcessor.from_pretrained(a.model, revision=a.revision)
     STATE["model"] = AutoModelForImageTextToText.from_pretrained(
         a.model, revision=a.revision, dtype=getattr(torch, a.dtype), device_map="cuda", attn_implementation="sdpa").eval()
+    stop_at_turn_end(STATE["model"], STATE["processor"])
     print(f"loaded {a.model} in {time.time() - t:.0f}s on {torch.cuda.get_device_name()}", flush=True)
     ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()
 

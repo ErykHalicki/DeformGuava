@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 import yaml
+from guava_results import RESCORE, scored
 
 TOOL_RE = re.compile(r"<tool_call>(.*?)</tool_call>", re.S)
 
@@ -69,7 +70,7 @@ def episode(ep: Path):
             steps.append({"t": round(steps[-1]["end"] if steps else 0.0, 2), "end": round(span, 2),
                           "call": " ".join(TOOL_RE.sub("", text.split("</think>")[-1]).split())[:80],
                           "result": "", "ok": True, "why": why})
-    return {"success": bool(res["final"]["success"]), "seed": res.get("seed_label"), "steps": steps}
+    return {"success": scored(res["task"], res["final"], bool(res["final"]["success"])), "seed": res.get("seed_label"), "steps": steps}
 
 
 def collect(roots):
@@ -103,7 +104,7 @@ PAGE = """<!doctype html>
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16151b;--fg:#eee;--mute:#aaa;--line:#2c2b33}}
 :root[data-theme="dark"]{--bg:#16151b;--fg:#eee;--mute:#aaa;--line:#2c2b33}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 'Roboto Mono',monospace}
-header{padding:20px 16px 4px;max-width:1500px;margin:auto}h1{font-size:18px;margin:0 0 4px}
+header{padding:20px 16px 4px;max-width:1500px;margin:auto}h1{font-size:18px;margin:0 0 4px}.sub{color:var(--mute);font-size:12px}
 
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:16px;padding:12px 16px 32px;max-width:1500px;margin:auto}
 .box{border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
@@ -120,16 +121,16 @@ video{width:100%;height:100%;display:block;object-fit:contain}
 .arr{position:absolute;top:42%;width:36px;height:52px;border:0;border-radius:6px;background:rgba(226,223,254,.85);color:#222;font:600 20px 'Roboto Mono',monospace;cursor:pointer}
 .arr.l{left:6px}.arr.r{right:6px}.arr:disabled{opacity:.25;cursor:default}
 </style></head><body>
-<header><h1>Guava on Genesis deformables</h1></header>
+<header><h1>Guava on Genesis deformables</h1>__SUB__</header>
 <main id="m"></main>
 <script>
-const D=__DATA__;
+const D=__DATA__;const SPEED=__SPEED__;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const boxes=[];
 D.forEach((T,ti)=>{
   const ok=T.trials.filter(t=>t.success).length;
   const el=document.createElement('section');el.className='box';
-  el.innerHTML=`<div class="top"><h2>${esc(T.task.replace('genesis_','').replace(/_/g,' '))}</h2><div class="ins">${esc(T.instruction)}</div>
+  el.innerHTML=`<div class="top"><h2>${esc(T.task.replace('genesis_','').replace(/_/g,' '))}</h2><div class="ins">${esc(T.instruction)}</div>${T.rule?`<div class="ins">success: ${esc(T.rule)}</div>`:''}
   <div class="rate">${ok}/${T.trials.length}<div class="dots">${T.trials.map((t,i)=>`<b class="${t.success?'ok':'no'}" data-i="${i}" title="trial ${t.seed}"></b>`).join('')}</div></div></div>
   <div class="stage"><video muted playsinline loop preload="metadata"></video>
   <button class="arr l" aria-label="previous trial">‹</button><button class="arr r" aria-label="next trial">›</button><div class="ov"></div></div>`;
@@ -149,7 +150,7 @@ let active=boxes[0];
 document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(active,active.i+1);if(e.key==='ArrowLeft')show(active,active.i-1);});
 function show(B,i){
   const n=B.T.trials.length;if(i<0||i>=n)return;B.i=i;const t=B.T.trials[i];
-  B.v.src=t.video;B.v.play().catch(()=>{});B.last=-2;
+  B.v.src=t.video;B.v.defaultPlaybackRate=B.v.playbackRate=SPEED;B.v.play().catch(()=>{});B.last=-2;
   B.el.querySelector('.l').disabled=i===0;B.el.querySelector('.r').disabled=i===n-1;
   B.el.querySelectorAll('.dots b').forEach((d,k)=>d.classList.toggle('cur',k===i));
   overlay(B);
@@ -171,6 +172,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("roots", nargs="+", type=Path)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--subtitle", default="")
+    ap.add_argument("--speed", type=float, default=4.0)
     a = ap.parse_args()
     tasks = collect(a.roots)
     vid = a.out / "videos"
@@ -184,8 +187,12 @@ def main():
             subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(t.pop("src")), "-c", "copy", "-movflags", "+faststart",
                             str(dst)], check=True)
             t["video"] = f"videos/{dst.name}"
-        data.append({"task": name, "instruction": T["instruction"], "trials": trials})
-    html = PAGE.replace("__DATA__", json.dumps(data).replace("</", "<\\/"))
+        data.append({"task": name, "instruction": T["instruction"], "trials": trials,
+                     "rule": RESCORE[name][0] if name in RESCORE else ""})
+    ok = sum(t["success"] for T in data for t in T["trials"])
+    n = sum(len(T["trials"]) for T in data)
+    sub = " · ".join(x for x in (a.subtitle, f"{len(data)} tasks", f"{ok}/{n} successful") if x)
+    html = PAGE.replace("__SUB__", f'<div class="sub">{sub}</div>').replace("__SPEED__", str(a.speed)).replace("__DATA__", json.dumps(data).replace("</", "<\\/"))
     (a.out / "index.html").write_text(html)
     print(a.out / "index.html")
 

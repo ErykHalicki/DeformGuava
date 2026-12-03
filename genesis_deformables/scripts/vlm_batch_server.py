@@ -9,6 +9,7 @@ Requests with temperature > 0 are generated one at a time, as in vlm_server.py.
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import queue
 import threading
@@ -91,11 +92,15 @@ def generate_batch(reqs, budget):
     max_new = [int(r.get("max_tokens") or 2048) for r in reqs]
     n_in = inputs["attention_mask"].sum(1).tolist()
     t = time.time()
+    out = None
     try:
         with torch.inference_mode():
             out = model.generate(**inputs, max_new_tokens=max(max_new), do_sample=False)
     except torch.cuda.OutOfMemoryError:
+        pass
+    if out is None:
         del inputs
+        gc.collect()
         torch.cuda.empty_cache()
         print(f"gen batch={len(reqs)} prompt={n_pad} out of memory, splitting", flush=True)
         return split(reqs, budget)
@@ -205,6 +210,7 @@ def main():
         STATE["model"] = AutoModelForImageTextToText.from_pretrained(
             a.model, revision=a.revision, dtype=getattr(torch, a.dtype), device_map=a.device,
             attn_implementation="sdpa").eval()
+        vlm_server.stop_at_turn_end(STATE["model"], STATE["processor"])
         if a.offload_lock is not None:
             swap.append(Swappable(STATE["model"]))
     print(f"loaded {a.model} in {time.time() - t:.0f}s, batching up to {a.max_batch} within {a.window}s", flush=True)

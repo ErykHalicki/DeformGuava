@@ -17,6 +17,8 @@ Layout (YAML):
     vlm: {device: v100, offload: auto, gb: 13.5, port: 8000, max_batch: 16}    # a guava checkpoint served here, or
         # {url: https://host/v1, model: name, api_key_env: NAME}   the checkpoint served elsewhere (key optional), or
         # {provider: openrouter, model: anthropic/claude-opus-5.5}  a hosted general model (openrouter | openai);
+        #                                         reasoning_effort: minimal | low | medium | high (default: provider's)
+        #                                         pin_provider: one OpenRouter provider for all calls (shared cache)
         #                                         url and api_key_env override the provider's endpoint and key variable
     sam3: {device: v100, offload: auto, gb: 3.5, port: 8114}                   # or {url: http://host:8114}
     sim_gb: {base: 0.8, per_env: 0.3}        # sim memory estimate used by offload: auto
@@ -195,7 +197,9 @@ def main():
               "--output-dir", str(out)] + (["--record-video"] if ev.get("record_video", True) else []) + \
         (["--oracle"] if ev.get("oracle") else []) + \
         (["--video-size", str(ev["video_size"])] if ev.get("video_size") else []) + \
-        (["--provider", provider] if provider else []) + (["--api-key-env", key_env] if key_env else [])
+        (["--provider", provider] if provider else []) + (["--api-key-env", key_env] if key_env else []) + \
+        [x for k in ("reasoning_effort", "pin_provider") if vlm.get(k)
+         for x in ("--" + k.replace("_", "-"), str(vlm[k]))]
     if "system_prompt" in ev:
         common += ["--system-prompt", ev["system_prompt"]]
     tasks = layout["tasks"]

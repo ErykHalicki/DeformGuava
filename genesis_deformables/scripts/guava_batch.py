@@ -123,7 +123,7 @@ def protocol(a, seed):
             "max_actions": a.max_actions, "max_decisions": a.max_decisions, "seed_base": seed,
             "initial_settle_steps": a.settle, "frame": "table-aligned", "parser": "first-call-compatibility-audited",
             "perception": "sam3", "grasp": "pca", "temperature": "provider default" if a.provider else 0,
-            "max_tokens": 8192,
+            "reasoning_effort": a.reasoning_effort, "pin_provider": a.pin_provider, "max_tokens": 8192,
             "batched": {"batch": a.batch, "mode": a.mode}}
 
 
@@ -240,7 +240,8 @@ def run_pool(a, trials, task_dir: Path, cores=None):
                    str(a.max_actions), "--max-decisions", str(a.max_decisions), "--settle", str(a.settle),
                    "--video-fps", str(a.video_fps)] + (["--record-video"] if a.record_video else []) + \
         (["--oracle"] if a.oracle else []) + (["--video-size", str(a.video_size)] if a.video_size else []) + \
-        [x for flag, v in (("--vlm-url", a.vlm_url), ("--provider", a.provider), ("--api-key-env", a.api_key_env)) if v
+        [x for flag, v in (("--vlm-url", a.vlm_url), ("--provider", a.provider), ("--api-key-env", a.api_key_env),
+                                    ("--reasoning-effort", a.reasoning_effort), ("--pin-provider", a.pin_provider)) if v
          for x in (flag, v)]
 
     def one(k):
