@@ -1,4 +1,4 @@
 {
-  "venvPath": "../genesis_rod",
+  "venvPath": "..",
   "venv": ".venv"
 }

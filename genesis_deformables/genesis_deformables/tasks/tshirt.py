@@ -93,7 +93,7 @@ class FoldTShirt(Task):
     success_vertex_error = 0.05
     success_region_error = 0.07
     color = (0.90, 0.75, 0.15)
-    video_camera = look_at((0.62, -0.50, 1.22), (0.06, 0.0, 0.80), 40)
+    video_camera = look_at((0.55, -0.62, 1.30), (-0.03, 0.0, 0.80), 40)
 
     def sim_settings(self):
         return SimSettings(

@@ -39,7 +39,8 @@ def install() -> None:
 
     def make_env(cfg):
         if cfg.task in TASKS:
-            env = make_genesis_env(cfg.task, cfg=cfg, camera_width=cfg.camera.width, camera_height=cfg.camera.height)
+            env = make_genesis_env(cfg.task, cfg=cfg, camera_width=cfg.camera.width, camera_height=cfg.camera.height,
+                                    video_size=cfg.camera.video_size)
             env.set_camera(cfg.camera)
             return env
         return orig_make_env(cfg)

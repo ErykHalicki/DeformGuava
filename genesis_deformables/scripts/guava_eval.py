@@ -8,9 +8,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import signal
+import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
+import imageio.v2 as imageio
 import yaml
 
 from genesis_deformables import guava_adapter
@@ -18,13 +23,27 @@ from genesis_deformables.tasks import TASKS
 
 guava_adapter.install()
 
+_get_writer = imageio.get_writer
+
+
+def _fragmented_writer(*a, **k):
+    if k.get("format") == "FFMPEG":
+        k.setdefault("output_params", ["-movflags", "frag_keyframe+empty_moov+default_base_moof"])
+    return _get_writer(*a, **k)
+
+
+imageio.get_writer = _fragmented_writer
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
 import guava.inference.benchmark_compatible_tasks as compat
 from guava.inference import benchmark_engine as tm
 from guava.inference.rollout_env import RolloutEngine
+from guava.llm.provider_settings import DEFAULTS
 from guava.tools.tools import _gripper_state_text
 
 ROOT = Path(tm.ROOT)
 SFT_PROMPT = ROOT / "configs/prompts/sft_v13b_short.txt"
+PROVIDERS = {k: v for k, v in DEFAULTS.items() if k != "nvidia"}
 
 
 def genesis_state(engine):
@@ -33,7 +52,7 @@ def genesis_state(engine):
             "gripper": _gripper_state_text(engine.ctx)}
 
 
-def task_config(task_name: str, camera: str, size: int, sam3_url: str) -> dict:
+def task_config(task_name: str, camera: str, size: int, sam3_url: str, video_size: int | None = None) -> dict:
     task = TASKS[task_name]()
     names = task.object_names() if hasattr(task, "object_names") else {}
     return {
@@ -41,11 +60,55 @@ def task_config(task_name: str, camera: str, size: int, sam3_url: str) -> dict:
         "stop_on_reward": False,
         "grasp": "pca",
         "sim": {"task": task_name, "motion_speed": 1.0, "visualize": False, "perception": "sam3", "grasp": "pca",
-                "camera_views": [camera], "camera": {"name": camera, "width": size, "height": size},
+                "camera_views": [camera], "camera": {"name": camera, "width": size, "height": size,
+                                                                      "video_size": video_size},
                 "object_aliases": {v: v for v in names.values()},
                 "randomize": {"colors": False, "lighting": False, "seed": None}},
-        "robot": {"sam3_url": sam3_url, "sam3_debug": False, "bbox_debug": False},
+        "robot": {"sam3_url": sam3_url, "sam3_debug": False, "bbox_debug": False, "grasp_steps_per_iter": 2},
     }
+
+
+class Retrying:
+    """Repeats a hosted completion that failed or came back unusable; nothing is executed between attempts."""
+
+    def __init__(self, client, tries=3):
+        self.client, self.tries = client, tries
+        self.chat = SimpleNamespace(completions=self)
+
+    def create(self, **kw):
+        for attempt in range(self.tries):
+            try:
+                return self.client.chat.completions.create(**kw)
+            except Exception as e:
+                if attempt == self.tries - 1:
+                    raise
+                print(f"[vlm] {type(e).__name__}: {e}; retry {attempt + 1}", flush=True)
+                time.sleep(5 * (attempt + 1))
+
+
+def add_model_arguments(ap):
+    ap.add_argument("--model", default="AIcell/guava-v13b-qwen3.5-4b")
+    ap.add_argument("--vlm-url", default=None, help="OpenAI-compatible endpoint (default: the local server, or the "
+                                                    "provider's endpoint)")
+    ap.add_argument("--provider", default=None, choices=sorted(PROVIDERS),
+                    help="hosted general-purpose model through guava's RemoteEvalClient instead of a guava checkpoint")
+    ap.add_argument("--api-key-env", default=None, help="environment variable holding the endpoint's API key")
+
+
+def model_client(a):
+    if a.provider:
+        from guava.inference.remote_eval_client import RemoteEvalClient
+        a.vlm_url = a.vlm_url or PROVIDERS[a.provider][0]
+        return Retrying(RemoteEvalClient(a.provider, a.model, a.vlm_url, a.api_key_env))
+    from openai import OpenAI
+    a.vlm_url = a.vlm_url or "http://127.0.0.1:8000/v1"
+    key = os.environ.get(a.api_key_env, "") if a.api_key_env else "EMPTY"
+    if not key:
+        raise RuntimeError(f"{a.api_key_env} is missing")
+    client = OpenAI(base_url=a.vlm_url, api_key=key, timeout=900, max_retries=1)
+    if a.model not in [m.id for m in client.models.list().data]:
+        raise ValueError("Requested model is not served")
+    return client
 
 
 def main():
@@ -53,8 +116,7 @@ def main():
     ap.add_argument("--task", required=True, choices=sorted(TASKS))
     ap.add_argument("--episodes", type=int, default=1)
     ap.add_argument("--seed-base", type=int, default=0)
-    ap.add_argument("--model", default="AIcell/guava-v13b-qwen3.5-4b")
-    ap.add_argument("--vlm-url", default="http://127.0.0.1:8000/v1")
+    add_model_arguments(ap)
     ap.add_argument("--sam3-url", default="http://127.0.0.1:8114")
     ap.add_argument("--system-prompt", type=Path, default=SFT_PROMPT)
     ap.add_argument("--camera", default="frontview")
@@ -64,8 +126,11 @@ def main():
     ap.add_argument("--settle", type=int, default=20)
     ap.add_argument("--record-video", action="store_true")
     ap.add_argument("--video-fps", type=int, default=20)
+    ap.add_argument("--video-size", type=int, default=None)
     ap.add_argument("--output-dir", type=Path, required=True)
+    ap.add_argument("--oracle", action="store_true", help="replace the model with genesis_deformables.oracle plans")
     a = ap.parse_args()
+    client = None if a.oracle else model_client(a)
 
     tm.decision = compat.compatible
     tm.observation = compat.observation
@@ -76,7 +141,7 @@ def main():
     root.mkdir(parents=True, exist_ok=False)
     prompt = a.system_prompt.read_text()
     (root / "prompt_full.txt").write_text(prompt)
-    cfg = task_config(a.task, a.camera, a.size, a.sam3_url)
+    cfg = task_config(a.task, a.camera, a.size, a.sam3_url, a.video_size)
     effective = root / "effective-config.yaml"
     effective.write_text(yaml.safe_dump(cfg, sort_keys=False))
     tm.write(root / "protocol.json", {"task": a.task, "model": a.model, "endpoint": a.vlm_url, "camera": a.camera,
@@ -84,13 +149,13 @@ def main():
                                       "max_decisions": a.max_decisions, "seed_base": a.seed_base,
                                       "initial_settle_steps": a.settle, "frame": "table-aligned",
                                       "parser": "first-call-compatibility-audited", "perception": "sam3",
-                                      "grasp": "pca", "temperature": 0, "max_tokens": 8192})
+                                      "grasp": "pca", "temperature": "provider default" if a.provider else 0,
+                                      "max_tokens": 8192})
 
-    from openai import OpenAI
-    client = OpenAI(base_url=a.vlm_url, api_key="EMPTY", timeout=900, max_retries=1)
-    if a.model not in [m.id for m in client.models.list().data]:
-        raise ValueError("Requested model is not served")
     engine = RolloutEngine(effective, system_prompt=prompt, camera_name=a.camera)
+    if a.oracle:
+        from genesis_deformables.oracle import OracleClient
+        client = OracleClient(engine, a.task, a.model)
     engine.record_video, engine.video_fps = a.record_video, a.video_fps
     engine.model_name = a.model
     engine.initial_settle_steps = a.settle

@@ -2,6 +2,3 @@
 	path = genesis-world
 	url = https://github.com/ErykHalicki/genesis-world.git
 	branch = rod-solver
-[submodule "guava-release"]
-	path = guava-release
-	url = https://github.com/hdacnw/guava-release.git

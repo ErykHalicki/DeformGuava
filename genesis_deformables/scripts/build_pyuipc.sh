@@ -3,16 +3,16 @@
 #SBATCH -c 12
 #SBATCH --mem=26000
 #SBATCH -t 12:00:00
-#SBATCH -o /mnt/hdd/deformguava/wheels/build-%j.log
+#SBATCH -o build-pyuipc-%j.log
 set -euo pipefail
 
 UIPC_TAG=${UIPC_TAG:-v0.0.30}
 VCPKG_TAG=${VCPKG_TAG:-2025.07.25}
 ARCHS=${ARCHS:-"70-real;75-real;70-virtual"}
 PYTHON=${PYTHON:-3.12}
-TOOLS=${TOOLS:-/mnt/hdd/toolchains}
+TOOLS=${TOOLS:-/home/eryk/projects/DeformGuava/.cache/toolchains}
 WORK=${WORK:-$TOOLS/libuipc-$UIPC_TAG}
-OUT=${OUT:-/mnt/hdd/deformguava/wheels}
+OUT=${OUT:-$(dirname $TOOLS)/wheels}
 UV=${UV:-$(command -v uv || echo $HOME/.local/bin/uv)}
 CUDA=$TOOLS/cuda12.8
 

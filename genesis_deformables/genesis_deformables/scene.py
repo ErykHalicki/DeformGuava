@@ -7,6 +7,8 @@ handler (cloth pinning) that runs after every control step.
 """
 from __future__ import annotations
 
+import os
+
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -14,6 +16,7 @@ import numpy as np
 import trimesh
 
 import genesis as gs
+from genesis.engine.solvers.rod_solver import RodEntity
 
 from . import franka as F
 from . import geometry as G
@@ -25,7 +28,8 @@ _PRECISION: str | None = None
 def ensure_init(precision: str) -> None:
     global _PRECISION
     if _PRECISION is None:
-        gs.init(backend=gs.gpu, precision=precision, logging_level="warning", seed=0)
+        backend = gs.cpu if os.environ.get("GENESIS_BACKEND") == "cpu" else gs.gpu
+        gs.init(backend=backend, precision=precision, logging_level="warning", seed=0)
         _PRECISION = precision
     elif _PRECISION != precision:
         raise RuntimeError(f"Genesis already initialised with precision {_PRECISION}, task needs {precision}.")
@@ -56,6 +60,7 @@ class SimSettings:
     table_friction: float = 0.6
     grip_force: float = 20.0
     grip_position: float | None = None
+    rope_grasp: str = "friction"
     rigid: dict | None = None
 
 
@@ -65,19 +70,62 @@ class Handles:
     positions: dict[str, Callable[[], np.ndarray]] = field(default_factory=dict)
 
 
+class RopePinGrasp:
+    """Pinned rope grasp (``SimSettings.rope_grasp = "pin"``), as DLO-Lab attaches a rope vertex kinematically: when
+    the fingers stop closing, the rod vertices lying between the finger pads are welded to the hand at their current
+    offset; none there, nothing is attached. Opening the fingers detaches them."""
+
+    PAD_HALF_WIDTH = 0.012
+    PAD_LENGTH = 0.035
+    GAP_MARGIN = 0.004
+
+    def __init__(self):
+        self.pinned: list[tuple[object, np.ndarray]] = []
+        self.tried = False
+
+    def __call__(self, scene, closing):
+        if scene.finger_mode != "force":
+            if self.pinned:
+                for ent, ids in self.pinned:
+                    ent.detach(ids)
+                self.pinned = []
+            self.tried = False
+            return
+        if self.tried:
+            return
+        self.tried = True
+        T = scene.link_pose(scene.hand)
+        half_gap = float(np.max(scene.measured_q()[7:9])) + self.GAP_MARGIN
+        for name, ent in scene.handles.entities.items():
+            if not isinstance(getattr(ent, "_real", ent), RodEntity):
+                continue
+            loc = (scene.positions(name) - T[:3, 3]) @ T[:3, :3]
+            inside = ((np.abs(loc[:, 0]) <= self.PAD_HALF_WIDTH) & (np.abs(loc[:, 1]) <= half_gap)
+                      & (loc[:, 2] >= F.HAND_TO_TCP - self.PAD_LENGTH) & (loc[:, 2] <= F.HAND_TO_TCP + 0.01))
+            ids = np.nonzero(inside)[0]
+            if len(ids):
+                ent.attach_to_link(scene.hand, ids)
+                self.pinned.append((ent, ids))
+
+
 class GenesisScene:
     CONTROL_DT = 0.05
     JOINT_SPEED = 1.6
     FINGER_SPEED = 0.08
+    CLOSE_SPEED = 0.05
+    CONTACT_LAG = 0.0015
+    STALL_SPEED = 0.01
     KP = np.array([4500, 4500, 3500, 3500, 2000, 2000, 2000, 200, 200], dtype=float)
     KV = np.array([450, 450, 350, 350, 200, 200, 200, 20, 20], dtype=float)
     FORCE = np.array([87, 87, 87, 87, 12, 12, 12, 30, 30], dtype=float)
 
-    def __init__(self, settings: SimSettings, cameras: dict[str, CameraPose], cam_size=(640, 480), render=True):
+    def __init__(self, settings: SimSettings, cameras: dict[str, CameraPose], cam_size=(640, 480), render=True,
+                 video_size: int | None = None):
         ensure_init(settings.precision)
         s = self.settings = settings
         self.cam_poses = dict(cameras) if render else {}
         self.cam_size = cam_size
+        self.video_size = video_size
         self.handles = Handles()
         self.grasp_handler = None
         self.gs = gs.Scene(
@@ -153,12 +201,14 @@ class GenesisScene:
         return ent
 
     def build(self):
-        w, h = self.cam_size
-        self.cameras = {
-            name: self.gs.add_camera(res=(w, h), pos=tuple(p.pos), lookat=tuple(p.lookat()), up=tuple(p.up()),
-                                     fov=p.fovy, GUI=False)
-            for name, p in self.cam_poses.items()
-        }
+        sizes = {name: tuple(self.cam_size) for name in self.cam_poses}
+        if self.video_size is not None:
+            sizes.update({f"{name}/video": (self.video_size, self.video_size) for name in self.cam_poses})
+        self.cameras = {}
+        for key, res in sizes.items():
+            p = self.cam_poses[key.split("/")[0]]
+            self.cameras[key] = self.gs.add_camera(res=res, pos=tuple(p.pos), lookat=tuple(p.lookat()), up=tuple(p.up()),
+                                                   fov=p.fovy, GUI=False)
         self.gs.build()
         self.motors = np.arange(7)
         self.fingers = np.arange(7, 9)
@@ -172,6 +222,8 @@ class GenesisScene:
         self.q = np.zeros(9)
         self.sim_time = 0.0
         self.finger_mode = "position"
+        self.finger_closing = False
+        self.finger_v = 0.0
         self.finger_hold: float | None = None
         return self
 
@@ -180,12 +232,18 @@ class GenesisScene:
         self.q[7:] = finger
         self.franka.set_qpos(self.q.copy())
         self.franka.control_dofs_position(self.q.copy())
+        self.finger_mode, self.finger_closing, self.finger_v = "position", False, 0.0
+        if self.settings.rope_grasp == "pin":
+            self.grasp_handler = RopePinGrasp()
 
     def measured_q(self) -> np.ndarray:
         return to_np(self.franka.get_dofs_position()).reshape(-1)
 
     def finger_opening(self) -> float:
         return float(self.measured_q()[7:].mean())
+
+    def finger_speed(self) -> float:
+        return float(to_np(self.franka.get_dofs_velocity(self.fingers)).reshape(-1).mean())
 
     def tcp_world(self, q: np.ndarray | None = None) -> np.ndarray:
         T = F.tcp_pose_base(self.q if q is None else q)
@@ -218,18 +276,27 @@ class GenesisScene:
             self.q[7:] = self.finger_hold
             self.franka.control_dofs_position(self.q[7:], self.fingers)
             return False
-        if target < self.q[7] - 1e-4 or (self.finger_mode == "force" and target <= self.q[7] + 1e-4):
-            if self.finger_mode != "force":
-                self.finger_mode = "force"
+        if self.finger_mode == "force":
+            if target <= self.q[7] + 1e-4:
+                self.q[7:] = max(target, 0.0)
+                return True
+            self.finger_mode = "position"
+            self.q[7:] = self.finger_opening()
+        if target < self.q[7] - 1e-4 or (self.finger_closing and target <= self.q[7] + 1e-4):
+            blocked = self.finger_opening() - self.q[7] > self.CONTACT_LAG and -self.finger_speed() < self.STALL_SPEED
+            step = min(self.q[7] - max(target, 0.0), self.CLOSE_SPEED * dt)
+            self.q[7:] -= step
+            self.finger_v, self.finger_closing = step / dt, True
+            if blocked or self.q[7] <= 1e-3:
+                self.finger_mode, self.finger_closing, self.finger_v = "force", False, 0.0
                 if self.settings.grip_position is None:
                     self.franka.control_dofs_force(np.full(2, -self.settings.grip_force), self.fingers)
                 else:
                     self.franka.control_dofs_position(np.full(2, self.settings.grip_position), self.fingers)
-            self.q[7:] = max(target, 0.0)
+            else:
+                self.franka.control_dofs_position(self.q[7:], self.fingers)
             return True
-        if self.finger_mode == "force":
-            self.finger_mode = "position"
-            self.q[7:] = self.finger_opening()
+        self.finger_closing, self.finger_v = False, 0.0
         self.q[7:] += np.clip(target - self.q[7], -self.FINGER_SPEED * dt, self.FINGER_SPEED * dt)
         self.franka.control_dofs_position(self.q[7:], self.fingers)
         return False

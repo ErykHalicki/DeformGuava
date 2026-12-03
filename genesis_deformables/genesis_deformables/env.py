@@ -74,7 +74,8 @@ class GenesisTaskEnv:
 
 
 class GenesisRoboEnv:
-    def __init__(self, task: Task, cfg=None, camera_width: int = 640, camera_height: int = 480, render: bool = True):
+    def __init__(self, task: Task, cfg=None, camera_width: int = 640, camera_height: int = 480, render: bool = True,
+                 video_size: int | None = None):
         self.task = task
         self.cfg = cfg if cfg is not None else SimpleNamespace(task=task.name, camera=SimpleNamespace(name="frontview"))
         self.scene: GenesisScene | None = None
@@ -83,6 +84,7 @@ class GenesisRoboEnv:
         if task.video_camera is not None:
             self._cameras["taskview"] = task.video_camera
         self._cam_size = (camera_width, camera_height)
+        self._video_size = video_size
         self._cam_name = self.cfg.camera.name
         self.render_enabled = render
         self._gripper_fraction = 1.0
@@ -95,7 +97,7 @@ class GenesisRoboEnv:
     def reset(self, seed: int | None = None) -> dict:
         self.close()
         rng = np.random.default_rng(seed)
-        scene = GenesisScene(self.task.sim_settings(), self._cameras, self._cam_size, self.render_enabled)
+        scene = GenesisScene(self.task.sim_settings(), self._cameras, self._cam_size, self.render_enabled, self._video_size)
         self.task.build(scene, rng)
         scene.build()
         init = self.task.initial_robot(scene, rng)
@@ -148,6 +150,9 @@ class GenesisRoboEnv:
 
     def capture(self, name: str | None = None) -> np.ndarray:
         return self.scene.render(name or self._cam_name)
+
+    def capture_video(self) -> np.ndarray:
+        return self.scene.render(self._cam_name if self._video_size is None else f"{self._cam_name}/video")
 
     def capture_with_depth(self, name: str | None = None):
         """(rgb, metric depth, K, OpenCV-camera->base 4x4) as guava's _capture_with_depth returns."""

@@ -31,9 +31,10 @@ class PourWater(Task):
     video_camera = look_at((0.64, 0.74, 1.25), (0.0, 0.02, 0.88), 38)
 
     def sim_settings(self):
+        pad = 3.0 / GRID_DENSITY - 3.0 / 128.0
         return SimSettings(substep_dt=1e-3, precision="32", mpm_grid_density=GRID_DENSITY, mpm_thin_walls=True,
-                           particle_lower=(-0.24, -0.32, F.TABLE_TOP_Z - 0.02),
-                           particle_upper=(0.24, 0.30, F.TABLE_TOP_Z + 0.42),
+                           particle_lower=(-0.24 - pad, -0.32 - pad, F.TABLE_TOP_Z - 0.02 - pad),
+                           particle_upper=(0.24 + pad, 0.30 + pad, F.TABLE_TOP_Z + 0.42 + pad),
                            robot_coup_links=("panda_hand", "panda_leftfinger", "panda_rightfinger"))
 
     def surface(self):

@@ -45,6 +45,9 @@ class Scripted:
         self.move(self.pos, self.R @ _axis_angle(ax, np.deg2rad(angle_deg)), steps, hold)
 
     def gripper(self, frac, steps=10):
+        sc = self.env.scene
+        if frac < self.grip:
+            steps = max(steps, int(np.ceil((self.grip - frac) * F.FINGER_MAX / (sc.CLOSE_SPEED * sc.CONTROL_DT))) + 2)
         self.grip = frac
         q = self.env.scene.q[:7].copy()
         for _ in range(steps):

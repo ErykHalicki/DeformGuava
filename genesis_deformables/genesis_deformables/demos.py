@@ -184,3 +184,7 @@ DEMOS = {
 from .rope_demos import DEMOS as _ROPE_DEMOS  # noqa: E402
 
 DEMOS.update(_ROPE_DEMOS)
+
+from .rigid_demos import DEMOS as _RIGID_DEMOS  # noqa: E402
+
+DEMOS.update(_RIGID_DEMOS)
