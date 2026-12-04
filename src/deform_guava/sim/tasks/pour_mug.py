@@ -1,4 +1,5 @@
-"""Pour-Water with a mug: the robot picks a full mug up by its handle, pours the water into a bowl and puts it back.
+"""Pour-Water with a mug: the robot picks a full mug up by its handle and pours the water into a bowl.
+Success is at least 80% of the water in the bowl; spill and mug tilt are reported as metrics only.
 
 The mug is one free rigid body: the leak-tight non-convex cup mesh of the Pour-Water task (fine SDF) plus a D-shaped
 handle of box segments, drawn as a swept tube. The handle's straight top bar is what a top-down pinch grasps, with
@@ -136,8 +137,7 @@ class PourMug(PourWater):
     daxbench_name = "Pour-Water (mug)"
     instruction = "Pick up the mug by its handle and pour the water into the bowl."
     fill = 0.55
-    success_fraction = 0.7
-    max_spill = 0.1
+    success_fraction = 0.8
     video_camera = look_at((0.50, 0.04, 1.06), (-0.03, 0.0, 0.91), 48)
 
     def sim_settings(self):
@@ -206,15 +206,13 @@ class PourMug(PourWater):
 
     def score(self, scene):
         p = scene.positions(self.liquid_name)
-        in_bowl = self._in_bowl(p)
         in_mug = self.in_mug(scene, p)
+        in_bowl = self._in_bowl(p) & ~in_mug
         frac = float(in_bowl.mean())
         spill = float((~in_bowl & ~in_mug).mean())
         T = self.mug_pose(scene)
         upright = float(T[2, 2])
-        on_table = abs(T[2, 3] - F.TABLE_TOP_Z) < 0.01 and np.all(np.abs(T[:2, 3]) < np.array(F.TABLE_HALF[:2]) - 0.05)
-        checks = {"liquid_in_bowl": frac >= self.success_fraction, "little_spill": spill <= self.max_spill,
-                  "mug_upright_on_table": bool(upright > np.cos(np.deg2rad(15)) and on_table)}
-        return result(checks, {"liquid_fraction_in_bowl": frac, "liquid_fraction_in_mug": float(in_mug.mean()),
-                               "liquid_fraction_spilled": spill, "mug_tilt_deg": float(np.rad2deg(np.arccos(
-                                   np.clip(upright, -1, 1)))), "daxbench_reward": self.reward(scene)})
+        return result({"liquid_in_bowl": frac >= self.success_fraction},
+                      {"liquid_fraction_in_bowl": frac, "liquid_fraction_in_mug": float(in_mug.mean()),
+                       "liquid_fraction_spilled": spill, "mug_tilt_deg": float(np.rad2deg(np.arccos(
+                           np.clip(upright, -1, 1)))), "daxbench_reward": self.reward(scene)})

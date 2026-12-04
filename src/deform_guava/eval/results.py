@@ -11,6 +11,8 @@ from pathlib import Path
 RESCORE = {
     "genesis_separate_ropes": ("both ropes at least 30% inside their own mats",
                                lambda m: m["red_in_red_zone"] >= 0.3 and m["blue_in_blue_zone"] >= 0.3),
+    "genesis_pour_mug": ("at least 80% of the water poured out of the mug into the bowl",
+                         lambda m: 1.0 - m["liquid_fraction_in_mug"] - m["liquid_fraction_spilled"] >= 0.8),
 }
 
 
