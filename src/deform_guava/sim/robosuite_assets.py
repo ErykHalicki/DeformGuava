@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from deform_guava import REPO
 
+from .geometry import write_once
+
 RS = REPO / ".cache" / "robosuite"
 RS_URL = "https://github.com/hdacnw/robosuite.git"
 RS_COMMIT = "3318cd767039a3bad0514b50f08e89e4cad1b1a7"
@@ -136,8 +138,7 @@ def _write(tag: str, root: ET.Element) -> str:
     text = ET.tostring(root, encoding="unicode")
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{tag}_{hashlib.sha1(text.encode()).hexdigest()[:16]}.xml"
-    if not path.exists():
-        path.write_text(text)
+    write_once(path, lambda p: p.write_text(text))
     return str(path)
 
 

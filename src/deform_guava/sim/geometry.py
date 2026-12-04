@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,17 @@ import trimesh
 
 MESH_CACHE = CACHE / "meshes"
 FINGER_GAP = 0.0009
+
+
+def write_once(path: Path, write) -> Path:
+    """Create a content-addressed cache file with write(tmp_path) and an atomic rename, so processes and threads that
+    build the same scene at once never read a half-written file."""
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.stem}.{os.getpid()}.{threading.get_ident()}{path.suffix}")
+        write(tmp)
+        os.replace(tmp, path)
+    return path
 
 
 def tshirt_mask(x, y, scale=1.0):
@@ -103,8 +116,7 @@ def cached_obj(mesh: trimesh.Trimesh, tag: str) -> str:
     h = hashlib.sha1(np.ascontiguousarray(mesh.vertices, np.float64).tobytes()
                      + np.ascontiguousarray(mesh.faces, np.int64).tobytes()).hexdigest()[:16]
     path = MESH_CACHE / f"{tag}_{h}.obj"
-    if not path.exists():
-        mesh.export(path)
+    write_once(path, mesh.export)
     return str(path)
 
 
@@ -127,8 +139,7 @@ def container_mjcf(tag: str, radius: float, height: float, wall: float, floor: f
            f'<worldbody><body name="{tag}">{"<freejoint/>" if free else ""}{"".join(geoms)}</body></worldbody></mujoco>')
     MESH_CACHE.mkdir(parents=True, exist_ok=True)
     path = MESH_CACHE / f"{tag}_{hashlib.sha1(xml.encode()).hexdigest()[:16]}.xml"
-    if not path.exists():
-        path.write_text(xml)
+    write_once(path, lambda p: p.write_text(xml))
     return str(path)
 
 
@@ -158,6 +169,5 @@ def panda_urdf_real_fingers() -> str:
     text = re.sub(r'<link name="panda_(left|right)finger">.*?</link>', patch, text, flags=re.S)
     MESH_CACHE.mkdir(parents=True, exist_ok=True)
     path = MESH_CACHE / f"panda_ipc_{hashlib.sha1(text.encode()).hexdigest()[:12]}.urdf"
-    if not path.exists():
-        path.write_text(text)
+    write_once(path, lambda p: p.write_text(text))
     return str(path)

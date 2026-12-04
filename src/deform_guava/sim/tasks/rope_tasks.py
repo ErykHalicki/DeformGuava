@@ -73,8 +73,7 @@ def capsule_mjcf(tag: str, radius: float, length: float) -> str:
            f'</body></worldbody></mujoco>')
     G.MESH_CACHE.mkdir(parents=True, exist_ok=True)
     path = G.MESH_CACHE / f"{tag}_{hashlib.sha1(xml.encode()).hexdigest()[:16]}.xml"
-    if not path.exists():
-        path.write_text(xml)
+    G.write_once(path, lambda p: p.write_text(xml))
     return str(path)
 
 
@@ -97,8 +96,7 @@ def ring_mjcf(tag: str, radius: float, tube: float, depth: float, n_seg: int = 3
            f'<worldbody><body name="{tag}">{"".join(geoms)}</body></worldbody></mujoco>')
     G.MESH_CACHE.mkdir(parents=True, exist_ok=True)
     path = G.MESH_CACHE / f"{tag}_{hashlib.sha1(xml.encode()).hexdigest()[:16]}.xml"
-    if not path.exists():
-        path.write_text(xml)
+    G.write_once(path, lambda p: p.write_text(xml))
     return str(path)
 
 

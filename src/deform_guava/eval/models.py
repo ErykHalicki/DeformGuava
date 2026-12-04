@@ -1,6 +1,7 @@
 """Model clients for evaluation: a local OpenAI-compatible server or a hosted provider through RemoteEvalClient."""
 from __future__ import annotations
 
+import json
 import os
 import time
 from types import SimpleNamespace
@@ -65,7 +66,14 @@ def openrouter_options(client, effort=None, pin=None):
 
     def complete_and_keep(messages, **kw):
         data = complete(messages, **extra, **kw)
-        reasoning = data["choices"][0]["message"].get("reasoning")
+        choice = data["choices"][0]
+        reasoning = choice["message"].get("reasoning")
+        content = choice["message"].get("content")
+        if choice.get("finish_reason") != "stop" or not isinstance(content, str) or not content.strip():
+            print("[vlm] rejected reply " + json.dumps({
+                "finish_reason": choice.get("finish_reason"), "native_finish_reason": choice.get("native_finish_reason"),
+                "provider": data.get("provider"), "usage": data.get("usage"), "content": content,
+                "reasoning": reasoning, "reasoning_details": choice["message"].get("reasoning_details")}), flush=True)
         data["response_audit"] = {**(data.get("response_audit") or {}), "provider": data.get("provider"),
                                   **({"reasoning": reasoning} if reasoning else {})}
         return data

@@ -204,6 +204,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=10)
     ap.add_argument("--trial-start", type=int, default=0)
+    ap.add_argument("--trial-ids", type=int, nargs="+", default=None,
+                    help="run exactly these trial indices (seeds) instead of --trial-start/--trials")
     ap.add_argument("--batch", type=int, default=4)
     ap.add_argument("--mode", default="lockstep", choices=("lockstep", "free", "exact"),
                     help="lockstep: decisions of all running episodes go to the VLM together (an episode waiting for "
@@ -223,7 +225,8 @@ def main():
         cpu_backend(a.task)
     task_dir = a.output_dir / a.task
     task_dir.mkdir(parents=True, exist_ok=True)
-    trials = [k for k in range(a.trial_start, a.trial_start + a.trials) if not (task_dir / f"trial_{k:02d}").exists()]
+    ids = a.trial_ids if a.trial_ids is not None else range(a.trial_start, a.trial_start + a.trials)
+    trials = [k for k in ids if not (task_dir / f"trial_{k:02d}").exists()]
     if not trials:
         print("nothing to run: every trial directory exists")
         return

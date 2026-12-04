@@ -5,7 +5,7 @@
 
 Layout (YAML):
     out: outputs/guava/batch                 # OUT/<task>/trial_XX, read by deform_guava.eval.results
-    tasks: {genesis_separate_ropes: 10, genesis_fold_tshirt: 10}
+    tasks: {genesis_separate_ropes: 10, genesis_fold_tshirt: [0, 3]}   # a count, or a list of trial indices
     mode: auto                               # lockstep | free | exact; auto = lockstep when VLM and SAM3 swap a GPU
     eval: {max_actions: 30, max_decisions: 30, record_video: true, camera: frontview, size: 512, settle: 20,
            video_size: 256, video_fps: 5,   # size: model camera; video_size: separate video camera (omit = reuse it)
@@ -208,7 +208,8 @@ def main():
     def worker(w, s):
         g = sim_gpu(gpus, s)
         for task, n in tasks.items():
-            cmd = [str(PY_SIM), "-u", "-m", "deform_guava.eval.batch", "--task", task, "--trials", str(n),
+            which = ["--trial-ids", *map(str, n)] if isinstance(n, list) else ["--trials", str(n)]
+            cmd = [str(PY_SIM), "-u", "-m", "deform_guava.eval.batch", "--task", task, *which,
                    "--batch", str(s["n_envs"]), "--pool-procs", str(s.get("pool_procs", 1))] + common
             if g is None:
                 cmd.append("--cpu")

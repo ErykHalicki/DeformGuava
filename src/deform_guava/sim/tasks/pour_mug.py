@@ -127,8 +127,7 @@ def mug_mjcf() -> str:
            f'{"".join(geoms)}</body></worldbody></mujoco>')
     G.MESH_CACHE.mkdir(parents=True, exist_ok=True)
     path = G.MESH_CACHE / f"mug_{hashlib.sha1(xml.encode()).hexdigest()[:16]}.xml"
-    if not path.exists():
-        path.write_text(xml)
+    G.write_once(path, lambda p: p.write_text(xml))
     return str(path)
 
 
