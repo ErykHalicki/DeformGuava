@@ -20,6 +20,11 @@ UV_PROJECT_ENVIRONMENT=.venv-sam3 uv sync --no-default-groups --group sam3
 .venv-vlm/bin/python scripts/download_weights.py   # SAM3 is gated: request access and `hf auth login` first
 ```
 
+`genesis_fold_tshirt` also needs pyuipc (IPC cloth): run `uv sync --group ipc` instead of `uv sync`, and keep the flag
+on later syncs, which otherwise remove it. The PyPI wheel has kernels for Turing to Blackwell consumer GPUs (sm_75,
+80, 86, 89, 120); on others, such as V100 or H100, build one with `bash scripts/build_pyuipc.sh` and install it with
+`uv pip install .cache/wheels/pyuipc-*.whl`.
+
 ## Use
 
 Start with the scripted demos, which need no models: one video and score per task in `outputs/demos`.

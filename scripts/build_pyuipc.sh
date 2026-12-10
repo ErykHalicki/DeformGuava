@@ -1,6 +1,6 @@
 #!/bin/bash
-# Build the pyuipc wheel (IPC cloth for genesis_fold_tshirt) into .cache/wheels. ARCHS defaults to the compute
-# capabilities of this machine's GPUs.
+# Build the pyuipc wheel (IPC cloth for genesis_fold_tshirt) into .cache/wheels, for GPUs the PyPI wheel has no
+# kernels for (it covers sm_75, 80, 86, 89 and 120). ARCHS defaults to the compute capabilities of this machine's GPUs.
 set -euo pipefail
 
 UIPC_TAG=${UIPC_TAG:-v0.0.30}
