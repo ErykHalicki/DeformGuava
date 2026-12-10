@@ -43,6 +43,61 @@ class Retrying:
                 time.sleep(5 * (attempt + 1))
 
 
+class NativeTools:
+    """Calls a local server through its native tool-calling interface: the tool schema goes in the request, earlier
+    <tool_call> text in the history is sent as structured calls, and the returned call is written back as <tool_call>
+    text so the episode parser sees the same reply format as with any other model."""
+
+    def __init__(self, client, sampling=None, tries=3):
+        from deform_guava.agent.tools.model_contract import tools_schema
+        self.client, self.tools, self.sampling, self.tries = client, tools_schema(), sampling or {}, tries
+        self.chat = SimpleNamespace(completions=self)
+
+    @staticmethod
+    def structured(messages):
+        out, pending = [], None
+        for m in messages:
+            if m["role"] == "assistant" and isinstance(m["content"], str) and "<tool_call>" in m["content"]:
+                text, _, call = m["content"].partition("<tool_call>")
+                call = json.JSONDecoder().raw_decode(call.split("</tool_call>")[0].strip())[0]
+                pending = f"call_{len(out)}"
+                out.append({"role": "assistant", "content": text.strip(), "tool_calls": [
+                    {"id": pending, "type": "function",
+                     "function": {"name": call["name"], "arguments": json.dumps(call.get("arguments", {}))}}]})
+            elif m["role"] == "tool" and pending:
+                out.append(dict(m, tool_call_id=pending))
+                pending = None
+            else:
+                out.append(m)
+        return out
+
+    def create(self, **kw):
+        kw["messages"] = self.structured(kw["messages"])
+        extra = {k: v for k, v in self.sampling.items() if k not in ("temperature", "top_p")}
+        kw.update({k: v for k, v in self.sampling.items() if k in ("temperature", "top_p")})
+        rejected = []
+        for attempt in range(self.tries):
+            response = self.client.chat.completions.create(tools=self.tools, parallel_tool_calls=False,
+                                                           extra_body=extra or None, **kw)
+            message = response.choices[0].message
+            calls = message.tool_calls or []
+            if calls:
+                c = calls[0].function
+                try:
+                    body = json.dumps({"name": c.name, "arguments": json.loads(c.arguments or "{}")})
+                except ValueError:
+                    body = f'{{"name": {json.dumps(c.name)}, "arguments": {c.arguments}}}'
+                message.content = f"{(message.content or '').rstrip()}\n<tool_call>{body}</tool_call>"
+            tail = (message.content or "").rpartition("</plan>")[2]
+            if calls or response.choices[0].finish_reason == "length" or \
+                    "Task complete." in tail or "Task failed." in tail or attempt == self.tries - 1:
+                break
+            rejected.append(message.content or "")
+            print(f"[vlm] reply had no tool call or terminal line; retry {attempt + 1}", flush=True)
+        response.response_audit = {"native_tool_calls": len(calls), "rejected_replies": rejected}
+        return response
+
+
 def add_model_arguments(ap):
     ap.add_argument("--model", default="AIcell/guava-v13b-qwen3.5-4b")
     ap.add_argument("--vlm-url", default=None, help="OpenAI-compatible endpoint (default: the local server, or the "
@@ -55,6 +110,11 @@ def add_model_arguments(ap):
     ap.add_argument("--pin-provider", default=None,
                     help="OpenRouter provider to route every call to, without fallbacks, so calls share one prompt "
                          "cache (e.g. google-vertex/global)")
+    ap.add_argument("--native-tools", action="store_true",
+                    help="send the tool schema through the local server's native tool-calling interface, retrying "
+                         "a reply with neither a tool call nor a terminal line up to twice")
+    ap.add_argument("--sampling", default=None,
+                    help='JSON sampling overrides for --native-tools, e.g. {"temperature": 0.6, "top_k": 20}')
 
 
 def openrouter_options(client, effort=None, pin=None):
@@ -98,4 +158,4 @@ def model_client(a):
     client = OpenAI(base_url=a.vlm_url, api_key=key, timeout=3600, max_retries=1)
     if a.model not in [m.id for m in client.models.list().data]:
         raise ValueError("Requested model is not served")
-    return client
+    return NativeTools(client, json.loads(a.sampling) if a.sampling else None) if a.native_tools else client

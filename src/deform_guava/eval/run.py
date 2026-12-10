@@ -60,7 +60,8 @@ def protocol(a, seed_base, **extra):
             "max_actions": a.max_actions, "max_decisions": a.max_decisions, "seed_base": seed_base,
             "initial_settle_steps": a.settle, "frame": "table-aligned", "parser": "first-call-compatibility-audited",
             "perception": "sam3", "grasp": "pca", "temperature": "provider default" if a.provider else 0,
-            "reasoning_effort": a.reasoning_effort, "pin_provider": a.pin_provider, "max_tokens": MAX_TOKENS, **extra}
+            "reasoning_effort": a.reasoning_effort, "pin_provider": a.pin_provider, "native_tools": a.native_tools,
+            "sampling": a.sampling, "max_tokens": MAX_TOKENS, **extra}
 
 
 def make_engine(a, cfg: dict, prompt: str, env=None) -> RolloutEngine:

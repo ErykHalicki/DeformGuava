@@ -15,6 +15,12 @@ Layout (YAML):
                                                       # rendering on the device; tasks with particles stay batched on it
     vlm: {device: 0, offload: auto, gb: 13.5, port: 8000, max_batch: 16}       # a guava checkpoint served here, or
         # {url: https://host/v1, model: name, api_key_env: NAME}   the checkpoint served elsewhere (key optional), or
+        # {llamacpp: {model: x.gguf, args: [...], threads: 4, server: path}, device: 0, port: 8093, model: alias}
+        #                                         a GGUF model in a llama.cpp server started here (server defaults to
+        #                                         .cache/llama.cpp/build/bin/llama-server, else llama-server on PATH);
+        #                                         for url and llamacpp, native_tools: true sends the tool schema through
+        #                                         the server's API and sampling: {temperature: 0.6, top_k: 20} overrides
+        #                                         its sampling, or
         # {provider: openrouter, model: anthropic/claude-opus-5.5}  a hosted model (openrouter | openai | nvidia);
         #                                         reasoning_effort: minimal | low | medium | high (default: provider's)
         #                                         pin_provider: one OpenRouter provider for all calls (shared cache)
@@ -128,7 +134,10 @@ def main():
     key_env = vlm.get("api_key_env")
     if key_env and not os.environ.get(key_env):
         raise SystemExit(f"{key_env} is not set in this environment")
-    shared = "url" not in vlm and "url" not in sam3 and \
+    llamacpp = vlm.get("llamacpp")
+    if llamacpp and "model" not in vlm:
+        raise SystemExit("vlm.llamacpp needs vlm.model (the name the server answers to)")
+    shared = "url" not in vlm and not llamacpp and "url" not in sam3 and \
         find_gpu(gpus, vlm.get("device", 0))["cuda"] == find_gpu(gpus, sam3.get("device", 0))["cuda"]
     offload = False
     if shared:
@@ -170,6 +179,18 @@ def main():
         wait_http(sam3_url + "/health", sam3_proc, "SAM3")
     if "url" in vlm:
         vlm_url, vlm_proc = vlm["url"].rstrip("/"), None
+    elif llamacpp:
+        port = vlm.get("port", 8000)
+        vlm_url = f"http://127.0.0.1:{port}/v1"
+        server = llamacpp.get("server") or next(
+            (str(b) for b in [ROOT / ".cache/llama.cpp/build/bin/llama-server"] if b.exists()), "llama-server")
+        cmd = [server, "-m", llamacpp["model"], *map(str, llamacpp.get("args", [])), "--alias", vlm["model"],
+               "-t", str(llamacpp.get("threads", 4)), "--jinja", "--host", "127.0.0.1", "--port", str(port)]
+        llama_proc = subprocess.Popen(cmd, cwd=ROOT, env=gpu_env(find_gpu(gpus, vlm.get("device", 0))),
+                                      stdout=open(logs / "llama-server.log", "w"), stderr=subprocess.STDOUT)
+        procs.append(llama_proc)
+        wait_http(f"http://127.0.0.1:{port}/health", llama_proc, "llama.cpp")
+        vlm_proc = None
     else:
         port = vlm.get("port", 8000)
         vlm_url = f"http://127.0.0.1:{port}/v1"
@@ -197,7 +218,9 @@ def main():
         (["--video-size", str(ev["video_size"])] if ev.get("video_size") else []) + \
         (["--provider", provider] if provider else []) + (["--api-key-env", key_env] if key_env else []) + \
         [x for k in ("reasoning_effort", "pin_provider") if vlm.get(k)
-         for x in ("--" + k.replace("_", "-"), str(vlm[k]))]
+         for x in ("--" + k.replace("_", "-"), str(vlm[k]))] + \
+        (["--native-tools"] if vlm.get("native_tools") else []) + \
+        (["--sampling", json.dumps(vlm["sampling"])] if vlm.get("sampling") else [])
     if "system_prompt" in ev:
         common += ["--system-prompt", ev["system_prompt"]]
     tasks = layout["tasks"]
