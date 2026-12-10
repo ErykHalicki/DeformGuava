@@ -2,9 +2,8 @@
 
 Deformable and rigid manipulation tasks on Genesis, run through the [guava](https://github.com/hdacnw/guava-release)
 tool-calling VLM harness ([project page](https://guava-harness.github.io/)). Teacher rollouts are evaluated and exported
-for fine-tuning a student. The rope tasks use the rod solver from
-[DLO-Lab](https://arxiv.org/abs/2606.04206), and several tasks are adapted from
-[DaXBench](https://arxiv.org/abs/2210.13066).
+for fine-tuning a student. Most tasks come from [DLO-Lab](https://arxiv.org/abs/2606.04206), and the rope
+tasks use its rod solver.
 
 Runs on Linux x86_64 with an NVIDIA GPU (CUDA 12 wheels); macOS and Windows are not supported. bf16 is not needed.
 A local guava VLM and SAM3 take about 17 GB of GPU memory together, or less with `offload: auto` swapping them on one
