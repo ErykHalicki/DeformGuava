@@ -7,7 +7,7 @@ from pathlib import Path
 from deform_guava import REPO
 
 PROMPTS_DIR = REPO / "configs" / "prompts"
-DEFAULT_PROMPT_NAME = "sft_v13b_short"
+DEFAULT_PROMPT_NAME = "finetuned_think"
 
 
 def resolve(name: str | os.PathLike) -> Path:

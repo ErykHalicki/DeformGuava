@@ -1,4 +1,4 @@
-"""DaXBench Fold-Cloth-1 / Fold-Cloth-3 on Genesis PBD cloth."""
+"""Fold-Cloth-1 / Fold-Cloth-3 on Genesis PBD cloth."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,7 +13,7 @@ from .. import franka as F
 from .. import geometry as G
 from ..camera import look_at
 from ..scene import GenesisScene, SimSettings, to_np
-from .base import InitialRobot, Task, chamfer, daxbench_reward, result
+from .base import InitialRobot, Task, chamfer, goal_reward, result
 
 SPACING = 0.008
 PARTICLE = 0.008
@@ -130,7 +130,7 @@ class ClothTask(Task):
     def score(self, scene):
         d = self.distance(scene)
         return result({"folded_onto_goal": d < self.success_distance},
-                      {"chamfer_to_goal": d, "daxbench_reward": daxbench_reward(d)})
+                      {"chamfer_to_goal": d, "goal_reward": goal_reward(d)})
 
 
 def _unit(v):
@@ -152,7 +152,6 @@ def _make_fold(corner, target, centroid, inset=0.014):
 
 class FoldCloth(ClothTask):
     name = "genesis_fold_cloth_1"
-    daxbench_name = "Fold-Cloth-1"
     instruction = "Fold the cloth in half diagonally: pick up the marked corner and place it on the opposite corner."
     half = 0.12
     n_folds = 1
@@ -178,6 +177,5 @@ class FoldCloth(ClothTask):
 class FoldCloth3(FoldCloth):
     success_distance = 0.022
     name = "genesis_fold_cloth_3"
-    daxbench_name = "Fold-Cloth-3"
     instruction = "Fold the cloth three times, each time picking up a corner and placing it on the crease."
     n_folds = 3

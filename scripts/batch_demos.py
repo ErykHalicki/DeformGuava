@@ -1,6 +1,6 @@
 """Run a task's scripted demo on B envs of one batched Genesis scene and report per-env scores and throughput.
 
-    PYOPENGL_PLATFORM=egl python scripts/batch_demos.py --task genesis_separate_ropes --batch 4 --out outputs/batch_dev/demos
+    PYOPENGL_PLATFORM=egl python scripts/batch_demos.py --task genesis_separate_ropes --batch 4 --out outputs/demos/batch
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def main():
     ap.add_argument("--height", type=int, default=480)
     ap.add_argument("--fps", type=int, default=20)
     ap.add_argument("--no-video", action="store_true")
-    ap.add_argument("--out", default="outputs/batch_dev/demos")
+    ap.add_argument("--out", default="outputs/demos/batch")
     ap.add_argument("--cpu", action="store_true", help="Genesis CPU backend (for logic tests)")
     a = ap.parse_args()
     if a.cpu:

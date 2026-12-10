@@ -1,4 +1,4 @@
-"""Time-share one GPU between model servers in separate processes (e.g. the VLM and SAM3 on the V100).
+"""Time-share one GPU between model servers in separate processes (e.g. the VLM and SAM3 on one card).
 
 Each server wraps its model in ``Swappable`` (pinned CPU copies of every parameter and buffer) and runs inference
 inside ``lease.use()``. A lease is an exclusive flock on a shared lock file: the holder keeps its weights on the GPU

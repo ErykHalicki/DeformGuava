@@ -1,4 +1,4 @@
-"""Scripted expert demonstrations (DaXBench-style macro actions) for each task."""
+"""Scripted expert demonstrations (macro actions) for each task."""
 from __future__ import annotations
 
 import numpy as np

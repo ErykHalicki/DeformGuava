@@ -1,4 +1,4 @@
-"""Samplers and meshes for the DaXBench-style scenes."""
+"""Samplers and meshes for the deformable task scenes."""
 from __future__ import annotations
 
 import hashlib

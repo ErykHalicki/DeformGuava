@@ -1,4 +1,4 @@
-"""DaXBench Pour-Water / Pour-Soup: the gripper holds a cup of MPM liquid and pours it into a bowl."""
+"""Pour-Water / Pour-Soup: the gripper holds a cup of MPM liquid and pours it into a bowl."""
 from __future__ import annotations
 
 import numpy as np
@@ -8,7 +8,7 @@ from .. import franka as F
 from .. import geometry as G
 from ..camera import look_at
 from ..scene import GenesisScene, SimSettings, to_np
-from .base import InitialRobot, Task, chamfer, daxbench_reward, result
+from .base import InitialRobot, Task, chamfer, goal_reward, result
 
 CUP_R, CUP_H, CUP_WALL, CUP_FLOOR = 0.05, 0.075, 0.012, 0.012
 BOWL_R, BOWL_H, BOWL_WALL, BOWL_FLOOR = 0.08, 0.07, 0.012, 0.012
@@ -23,7 +23,6 @@ CUP_GROUP = 0x10000
 
 class PourWater(Task):
     name = "genesis_pour_water"
-    daxbench_name = "Pour-Water"
     instruction = "Pour the water from the cup into the bowl."
     liquid_name = "water"
     particles = True
@@ -122,12 +121,11 @@ class PourWater(Task):
     def score(self, scene):
         frac = float(self._in_bowl(scene.positions(self.liquid_name)).mean())
         return result({"liquid_in_bowl": frac >= self.success_fraction},
-                      {"liquid_fraction_in_bowl": frac, "daxbench_reward": daxbench_reward(self.distance(scene))})
+                      {"liquid_fraction_in_bowl": frac, "goal_reward": goal_reward(self.distance(scene))})
 
 
 class PourSoup(PourWater):
     name = "genesis_pour_soup"
-    daxbench_name = "Pour-Soup"
     instruction = "Pour the soup, including the tofu and carrot pieces, from the cup into the bowl."
     liquid_name = "broth"
     fill = 0.5

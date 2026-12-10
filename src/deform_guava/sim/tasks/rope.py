@@ -1,4 +1,4 @@
-"""DaXBench Push-Rope and Whip-Rope on the DLO-Lab discrete elastic rod."""
+"""Push-Rope and Whip-Rope on the DLO-Lab discrete elastic rod."""
 from __future__ import annotations
 
 
@@ -12,7 +12,7 @@ from .. import franka as F
 from .. import geometry as G
 from ..camera import look_at
 from ..scene import GenesisScene, SimSettings, to_np
-from .base import InitialRobot, Task, daxbench_reward, result
+from .base import InitialRobot, Task, goal_reward, result
 
 ROPE_LEN = 0.40
 ROPE_R = 0.006
@@ -78,12 +78,11 @@ class RopeTask(Task):
     def score(self, scene):
         d = self.rope_distance(scene)
         return result({"rope_on_goal": d < self.success_distance},
-                      {"mean_distance_to_goal": d, "daxbench_reward": daxbench_reward(d)})
+                      {"mean_distance_to_goal": d, "goal_reward": goal_reward(d)})
 
 
 class PushRope(RopeTask):
     name = "genesis_push_rope"
-    daxbench_name = "Push-Rope"
     instruction = "Push the rope with the closed gripper until it lies along the green curve."
     success_distance = 0.04
     video_camera = look_at((0.78, -0.50, 1.32), (0.04, 0.0, 0.80), 38)
@@ -106,10 +105,9 @@ class PushRope(RopeTask):
 
 
 class WhipRope(RopeTask):
-    """The goal is the rope configuration reached by a hidden whip rollout, as in DaXBench's reference goals."""
+    """The goal is the rope configuration reached by a hidden whip rollout."""
 
     name = "genesis_whip_rope"
-    daxbench_name = "Whip-Rope"
     instruction = "Hold the rope by one end and whip it so that it lands along the green curve."
     success_distance = 0.08
     video_camera = look_at((0.80, -0.55, 1.35), (0.06, 0.04, 0.82), 42)

@@ -694,13 +694,10 @@ def make_tool_registry(ctx: ToolContext) -> dict[str, Any]:
     """Return {name: callable(**kwargs)} — curried with ctx.
 
     The registry exposes exactly the nine tools listed in the system prompt
-    (`configs/prompts/sft_v13b_short.txt`). The model-facing coordinate adapter
+    (`configs/prompts/finetuned_think.txt`). The model-facing coordinate adapter
     exposes canonical target_name arguments. Keep this physical tool set
     in lockstep with that prompt: if you add a tool, add it both here AND
-    there; if you drop one from the prompt, drop it here too. Older legacy
-    aliases (`get_object_position`, `face_down`, `align_gripper_down`,
-    gripper-state getters) are no longer registered — the v5 model never
-    calls them.
+    there; if you drop one from the prompt, drop it here too.
     """
     import functools
     fns = [

@@ -22,8 +22,7 @@ Env contract (data_dict.env_config fields)
                           "http://127.0.0.1:8201"]    sharding across N
                                                       processes — picked
                                                       round-robin per episode)
-    sim_server_url:      "http://127.0.0.1:8200"     (optional single-URL form,
-                                                      kept for legacy callers;
+    sim_server_url:      "http://127.0.0.1:8200"     (optional single-URL form;
                                                       env var
                                                       GUAVA_SIM_SERVER_URL
                                                       also accepts a comma-

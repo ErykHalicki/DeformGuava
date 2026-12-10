@@ -93,7 +93,7 @@ def claim(task_dir: Path, k: int) -> Path | None:
 def run_batched(a, trials, task_dir: Path):
     prompt = a.system_prompt.read_text()
     cfg = task_config(a.task, a.camera, a.size, a.sam3_url, a.video_size)
-    tag = os.environ.get("SLURM_JOB_ID", str(os.getpid()))
+    tag = str(os.getpid())
     effective = task_dir / f"batch_{tag}_effective-config.yaml"
     effective.write_text(yaml.safe_dump(cfg, sort_keys=False))
 

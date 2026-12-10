@@ -134,7 +134,6 @@ def mug_mjcf() -> str:
 
 class PourMug(PourWater):
     name = "genesis_pour_mug"
-    daxbench_name = "Pour-Water (mug)"
     instruction = "Pick up the mug by its handle and pour the water into the bowl."
     fill = 0.55
     success_fraction = 0.8
@@ -215,4 +214,4 @@ class PourMug(PourWater):
         return result({"liquid_in_bowl": frac >= self.success_fraction},
                       {"liquid_fraction_in_bowl": frac, "liquid_fraction_in_mug": float(in_mug.mean()),
                        "liquid_fraction_spilled": spill, "mug_tilt_deg": float(np.rad2deg(np.arccos(
-                           np.clip(upright, -1, 1)))), "daxbench_reward": self.reward(scene)})
+                           np.clip(upright, -1, 1)))), "goal_reward": self.reward(scene)})

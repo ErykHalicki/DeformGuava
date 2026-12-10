@@ -20,8 +20,8 @@ def chamfer(a: np.ndarray, b: np.ndarray) -> float:
     return 0.5 * float(cKDTree(b).query(a)[0].mean() + cKDTree(a).query(b)[0].mean())
 
 
-def daxbench_reward(dist: float, lam: float = 20.0) -> float:
-    """DaXBench ground-truth reward exp(-lambda * D(s, g))."""
+def goal_reward(dist: float, lam: float = 20.0) -> float:
+    """Reward exp(-lambda * D(s, g)) from the distance D between the state and the goal."""
     return float(np.exp(-lam * dist))
 
 
@@ -32,10 +32,9 @@ class InitialRobot:
 
 
 class Task:
-    """A DaXBench-style deformable task. Subclasses add their objects to the scene and score the result."""
+    """A manipulation task. Subclasses add their objects to the scene and score the result."""
 
     name = "task"
-    daxbench_name = ""
     instruction = ""
     horizon = 100000
     video_camera: CameraPose | None = None
@@ -60,7 +59,7 @@ class Task:
         raise NotImplementedError
 
     def reward(self, scene: GenesisScene) -> float:
-        return daxbench_reward(self.distance(scene))
+        return goal_reward(self.distance(scene))
 
     def object_names(self) -> dict[str, str]:
         """Prompt names for the scene's objects (guava object_aliases)."""

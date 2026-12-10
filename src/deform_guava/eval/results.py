@@ -1,6 +1,6 @@
 """Summarize an eval output directory (OUT/<task>/trial_XX): per-task success counts and per-trial outcomes.
 
-    python -m deform_guava.eval.results outputs/guava/pool
+    python -m deform_guava.eval.results outputs/guava/<run>
 """
 from __future__ import annotations
 

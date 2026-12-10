@@ -1,3 +1,9 @@
+"""Turn a FoldNet garment mesh into the shirt asset (see src/deform_guava/sim/assets/shirts/README.md): merge seams,
+scale to WIDTH metres across the sleeves, point the neck along +x and remesh to EDGE metre edges. Needs pymeshlab
+(`uv pip install pymeshlab`).
+
+    python scripts/prep_foldnet_shirt.py SRC.obj DST.obj WIDTH EDGE
+"""
 import sys
 
 import numpy as np

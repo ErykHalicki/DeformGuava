@@ -1,4 +1,4 @@
-"""DaXBench Fold-T-shirt on a 0.50 m two-layer FoldNet T-shirt simulated as IPC cloth (libuipc).
+"""Fold-T-shirt on a 0.50 m two-layer FoldNet T-shirt simulated as IPC cloth (libuipc).
 
 Cloth constants follow FoldNet++ (arXiv 2609.12433, App. B.1): 70 N/m stretch (E/(1-nu^2) * 2 * thickness),
 7e-7 N m bending, 0.2 kg/m^2 areal density (rho * thickness), cloth-table friction 0.5 and self friction 1.0 (IPC takes
@@ -21,7 +21,7 @@ from .. import franka as F
 from .. import geometry as G
 from ..camera import look_at
 from ..scene import GenesisScene, SimSettings, to_np
-from .base import InitialRobot, Task, chamfer, daxbench_reward, result
+from .base import InitialRobot, Task, chamfer, goal_reward, result
 from .cloth import GOAL_COLOR, _reflect_point
 
 SHIRT = Path(__file__).resolve().parents[1] / "assets" / "shirts" / "foldnet_tshirt_sp_0_w50.obj"
@@ -87,7 +87,6 @@ class ShirtFold:
 
 class FoldTShirt(Task):
     name = "genesis_fold_tshirt"
-    daxbench_name = "Fold-T-shirt"
     instruction = "Fold the T-shirt: fold each sleeve in and fold the bottom half up over it."
     success_distance = 0.02
     success_vertex_error = 0.05
@@ -227,4 +226,4 @@ class FoldTShirt(Task):
                        "on_table": bool(p[:, 2].max() < 0.9)},
                       {"vertex_error": e, "region_errors": r, "slide": float(np.linalg.norm(self._vertex_errors(scene)[1])),
                        "chamfer_to_goal": d,
-                       "daxbench_reward": daxbench_reward(d), "footprint_xy": np.ptp(p[:, :2], 0).round(3).tolist()})
+                       "goal_reward": goal_reward(d), "footprint_xy": np.ptp(p[:, :2], 0).round(3).tolist()})

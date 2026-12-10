@@ -21,7 +21,7 @@ from deform_guava.agent.engine.rollout_env import RolloutEngine
 from deform_guava.eval.models import add_model_arguments, model_client
 from deform_guava.sim.tasks import TASKS
 
-SFT_PROMPT = REPO / "configs/prompts/sft_v13b_short.txt"
+SFT_PROMPT = REPO / "configs/prompts/finetuned_think.txt"
 
 
 def task_config(task_name: str, camera: str = "frontview", size: int = 512, sam3_url: str = "http://127.0.0.1:8114",

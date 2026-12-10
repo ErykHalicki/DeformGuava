@@ -94,8 +94,8 @@ export GENESIS_BACKEND=${GENESIS_BACKEND:-cpu}
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
 export PYOPENGL_PLATFORM=${PYOPENGL_PLATFORM:-egl}
 
-# Match the public v13b short SFT prompt.
-export GUAVA_SYSTEM_PROMPT=${GUAVA_SYSTEM_PROMPT:-sft_v13b_short}
+# The prompt the guava checkpoint was trained with.
+export GUAVA_SYSTEM_PROMPT=${GUAVA_SYSTEM_PROMPT:-finetuned_think}
 export IMAGE_MAX_TOKEN_NUM=${IMAGE_MAX_TOKEN_NUM:-512}
 # Limit inline training observations only; evaluation always encodes full size.
 # File transport uses the saved original image and is unaffected by this limit.

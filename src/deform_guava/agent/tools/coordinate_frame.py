@@ -58,7 +58,7 @@ def model_registry(ctx, registry):
             underlying = fn.func if isinstance(fn, functools.partial) else fn
             @functools.wraps(underlying)
             def call(**kwargs):
-                # The public schema is authoritative: reject legacy aliases.
+                # The public schema is authoritative: reject any other argument names.
                 call.__signature__.bind(**kwargs)
                 args = physical_arguments(name, kwargs, ctx.model_z_offset)
                 return model_result(name, fn(**args), ctx.model_z_offset)

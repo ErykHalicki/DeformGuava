@@ -205,8 +205,7 @@ class RolloutEnv:
         output_dir: str | Path,
     ):
         self.engine = engine
-        # Convenience aliases — keep the old attribute names so tool execution
-        # / save_trajectory / smoke tests continue working unchanged.
+        # Shortcuts to the engine's parts, used by tool execution and save_trajectory.
         self.cfg = engine.cfg
         self.system_prompt = engine.system_prompt
         self.env = engine.env
@@ -240,7 +239,6 @@ class RolloutEnv:
                 "success",
                 "checks",
                 "metrics",
-                "legacy_reward",
             )
             if key in audit
         }
@@ -372,8 +370,7 @@ class RolloutEnv:
         # The model expects tool returns wrapped in role=tool, but our chat_template
         # renders role=tool as <|im_start|>user + <tool_response>. So we use role=tool
         # so the chat_template can do the wrapping correctly when serving via vllm.
-        # When vllm doesn't have the latest qwen template, falling back to user is OK
-        # too (the legacy collection code did this). We default to "tool" for fidelity.
+        # With images sent inline (not as files) the reply goes back as role=user instead.
         tool_role = "tool" if _get_image_transport() == "file" else "user"
         self.messages.append({"role": tool_role, "content": obs_parts})
 

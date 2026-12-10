@@ -1,14 +1,11 @@
 #!/bin/bash
-#SBATCH -J pyuipc-build
-#SBATCH -c 12
-#SBATCH --mem=26000
-#SBATCH -t 12:00:00
-#SBATCH -o build-pyuipc-%j.log
+# Build the pyuipc wheel (IPC cloth for genesis_fold_tshirt) into .cache/wheels. ARCHS defaults to the compute
+# capabilities of this machine's GPUs.
 set -euo pipefail
 
 UIPC_TAG=${UIPC_TAG:-v0.0.30}
 VCPKG_TAG=${VCPKG_TAG:-2025.07.25}
-ARCHS=${ARCHS:-"70-real;75-real;70-virtual"}
+ARCHS=${ARCHS:-$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | tr -d . | sort -u | sed 's/$/-real/' | paste -sd';')}
 PYTHON=${PYTHON:-3.12}
 TOOLS=${TOOLS:-$(cd "$(dirname "$0")/.." && pwd)/.cache/toolchains}
 WORK=${WORK:-$TOOLS/libuipc-$UIPC_TAG}
@@ -43,7 +40,7 @@ export VCPKG_ROOT=$TOOLS/vcpkg
 export CMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake
 export CUDACXX=$CUDA/bin/nvcc CUDAHOSTCXX=/usr/bin/g++ CUDAToolkit_ROOT=$CUDA
 export CC=/usr/bin/gcc CXX=/usr/bin/g++
-export CMAKE_BUILD_PARALLEL_LEVEL=${JOBS:-10} VCPKG_MAX_CONCURRENCY=${JOBS:-12}
+export CMAKE_BUILD_PARALLEL_LEVEL=${JOBS:-$(nproc)} VCPKG_MAX_CONCURRENCY=${JOBS:-$(nproc)}
 
 cd $WORK/src
 $UV build --wheel --python $PYTHON -o $WORK/dist \

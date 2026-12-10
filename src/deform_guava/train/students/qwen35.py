@@ -1,7 +1,7 @@
 """Convert a table-aligned ShareGPT dataset (deform_guava.train.export) to Qwen3.5 native format with the short SFT
 prompt and the canonical tool schema. Base-frame/unknown-frame records are rejected, not relabeled or migrated.
 
-    python -m deform_guava.train.students.qwen35 outputs/datasets/gemini_8x20/data.jsonl
+    python -m deform_guava.train.students.qwen35 outputs/datasets/<name>/data.jsonl
 
 writes data_qwen35.jsonl next to the input. The tool list leaves the first user turn and goes into ``tools``, where the
 Qwen chat template renders it; relative image paths are resolved against the dataset directory.
@@ -16,7 +16,7 @@ from deform_guava.agent.engine.prompts import PROMPTS_DIR
 from deform_guava.agent.tools.model_contract import tools_schema, validate_call
 
 
-def load_system_prompt(name: str = "sft_v13b_short") -> str:
+def load_system_prompt(name: str = "finetuned_think") -> str:
     """Read prompt text from configs/prompts/<name>.txt — same source
     of truth as deform_guava.agent.engine.prompts so train/serve match byte-for-byte.
     """
@@ -154,9 +154,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="ShareGPT data.jsonl from deform_guava.train.export")
     parser.add_argument("--output", type=Path, default=None, help="default: data_qwen35.jsonl next to the input")
-    parser.add_argument("--system-prompt", default="sft_v13b_short",
+    parser.add_argument("--system-prompt", default="finetuned_think",
                         help="prompt name (resolves configs/prompts/<name>.txt) "
-                             "or absolute path. default: sft_v13b_short")
+                             "or absolute path. default: finetuned_think")
     args = parser.parse_args()
 
     input_path = args.input

@@ -14,7 +14,7 @@ from .. import franka as F
 from .. import robosuite_assets as RA
 from ..camera import look_at
 from ..scene import GenesisScene, SimSettings, to_np
-from .base import Task, daxbench_reward, result
+from .base import Task, goal_reward, result
 
 TABLE_OFFSET = np.array([0.0, 0.0, F.TABLE_TOP_Z])
 TABLE_HALF_XY = np.array(F.TABLE_HALF[:2])
@@ -99,7 +99,7 @@ class CubeStackReverse(GuavaRigidTask):
         xy = np.linalg.norm(self.pose(self.cubeB)[:2, 3] - self.pose(self.cubeA)[:2, 3])
         return result(checks, {"cubeB_height": float(height - TABLE_OFFSET[2]), "xy_offset": float(xy),
                                "finger_opening": scene.finger_opening(),
-                               "daxbench_reward": daxbench_reward(self.distance(scene))})
+                               "goal_reward": goal_reward(self.distance(scene))})
 
 
 class ShellGame(GuavaRigidTask):
@@ -147,7 +147,7 @@ class ShellGame(GuavaRigidTask):
         return result(checks, {"cover": self.cover, "cube_height": float(z - TABLE_OFFSET[2]),
                                "cover_moved": float(np.linalg.norm(cup_xy - self.cube_start[:2])),
                                "finger_opening": scene.finger_opening(),
-                               "daxbench_reward": daxbench_reward(self.distance(scene))})
+                               "goal_reward": goal_reward(self.distance(scene))})
 
 
 class CanInBin(GuavaRigidTask):
@@ -200,7 +200,7 @@ class CanInBin(GuavaRigidTask):
         s = can_in_bin_score(self.snapshot(scene))
         offset = self.pose(self.can)[:3, 3] - self.pose(self.bin)[:3, 3]
         s["metrics"].update({"can_minus_bin": offset.round(4).tolist(), "finger_opening": scene.finger_opening(),
-                             "daxbench_reward": daxbench_reward(self.distance(scene))})
+                             "goal_reward": goal_reward(self.distance(scene))})
         return s
 
 

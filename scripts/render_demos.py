@@ -1,6 +1,6 @@
-"""Run each scripted DaXBench-style demo on the Genesis scene and record videos + scores.
+"""Run each task's scripted demo on the Genesis scene and record videos + scores.
 
-    PYOPENGL_PLATFORM=egl python scripts/render_demos.py --out outputs --tasks genesis_push_rope
+    PYOPENGL_PLATFORM=egl python scripts/render_demos.py --tasks genesis_push_rope
 """
 from __future__ import annotations
 
@@ -47,7 +47,6 @@ def render_task(name: str, seed: int, out: Path, size: tuple[int, int], fps: int
     score = env.rob.score()
     info = {
         "task": name,
-        "daxbench_task": env.task.daxbench_name,
         "instruction": env.task.instruction,
         "seed": seed,
         "control_steps": env._sim_steps,
@@ -68,7 +67,7 @@ def render_task(name: str, seed: int, out: Path, size: tuple[int, int], fps: int
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default="outputs")
+    ap.add_argument("--out", default="outputs/demos")
     ap.add_argument("--tasks", nargs="*", default=list(TASKS))
     ap.add_argument("--width", type=int, default=640)
     ap.add_argument("--height", type=int, default=480)

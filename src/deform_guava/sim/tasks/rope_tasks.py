@@ -149,7 +149,6 @@ class WrapPost(RopeManipTask):
     rigid map."""
 
     name = "genesis_wrap_post"
-    daxbench_name = ""
     instruction = ("Lead the red rope between the green and orange posts into an S shape: bend it around one post on "
                    "one side and around the other post on the other side, with the middle of the rope between the posts.")
     rope_len = 0.40

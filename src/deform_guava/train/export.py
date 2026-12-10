@@ -6,7 +6,7 @@ leading <image> marker. A reply's native reasoning summary, when the provider re
 in ``reasoning`` and was never part of the model's context. Student-specific formats (Qwen native, ms-swift) are
 built from this by the adapters in deform_guava.train.students.
 
-    python -m deform_guava.train.export outputs/guava/gemini_8x20 --out outputs/datasets/gemini_8x20
+    python -m deform_guava.train.export outputs/guava/<run> --out outputs/datasets/<name>
 """
 from __future__ import annotations
 
