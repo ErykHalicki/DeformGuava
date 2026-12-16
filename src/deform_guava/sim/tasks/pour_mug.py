@@ -1,7 +1,7 @@
-"""Pour-Water with a mug: the robot picks a full mug up by its handle and pours the water into a bowl.
+"""Pour from a mug: the robot picks a full mug up by its handle and pours the water into a bowl.
 Success is at least 80% of the water in the bowl; spill and mug tilt are reported as metrics only.
 
-The mug is one free rigid body: the leak-tight non-convex cup mesh of the Pour-Water task (fine SDF) plus a D-shaped
+The mug is one free rigid body: a leak-tight non-convex cup mesh (fine SDF) holding MPM water, plus a D-shaped
 handle of box segments, drawn as a swept tube. The handle's straight top bar is what a top-down pinch grasps, with
 the jaws closing across the handle plane.
 """
@@ -17,11 +17,15 @@ import genesis as gs
 from .. import franka as F
 from .. import geometry as G
 from ..camera import look_at
-from ..scene import GenesisScene, to_np
-from .base import InitialRobot, result
-from .pour import BOWL_FLOOR, BOWL_H, BOWL_R, BOWL_WALL, CUP_FLOOR, CUP_H, CUP_R, CUP_SDF_CELL, CUP_WALL, LIQUID_E, \
-    PARTICLE, PourWater
+from ..scene import GenesisScene, SimSettings, to_np
+from .base import InitialRobot, Task, chamfer, result
 
+CUP_R, CUP_H, CUP_WALL, CUP_FLOOR = 0.05, 0.075, 0.012, 0.012
+BOWL_R, BOWL_H, BOWL_WALL, BOWL_FLOOR = 0.08, 0.07, 0.012, 0.012
+GRID_DENSITY = 128.0
+PARTICLE = 0.01 * 64.0 / GRID_DENSITY
+LIQUID_E = 1e4
+CUP_SDF_CELL = 0.001
 HANDLE_T = 0.016
 HANDLE_W = 0.014
 HANDLE_PATCH = 0.007
@@ -132,18 +136,22 @@ def mug_mjcf() -> str:
     return str(path)
 
 
-class PourMug(PourWater):
+class PourMug(Task):
     name = "genesis_pour_mug"
     instruction = "Pick up the mug by its handle and pour the water into the bowl."
+    liquid_name = "water"
+    particles = True
     fill = 0.55
     success_fraction = 0.8
     video_camera = look_at((0.50, 0.04, 1.06), (-0.03, 0.0, 0.91), 48)
 
     def sim_settings(self):
-        s = super().sim_settings()
-        s.grip_force = GRIP_FORCE
-        s.rigid = {"enable_torsional_friction": True, "noslip_iterations": 10}
-        return s
+        pad = 3.0 / GRID_DENSITY - 3.0 / 128.0
+        return SimSettings(substep_dt=1e-3, precision="32", mpm_grid_density=GRID_DENSITY, mpm_thin_walls=True,
+                           particle_lower=(-0.24 - pad, -0.32 - pad, F.TABLE_TOP_Z - 0.02 - pad),
+                           particle_upper=(0.24 + pad, 0.30 + pad, F.TABLE_TOP_Z + 0.42 + pad),
+                           robot_coup_links=("panda_hand", "panda_leftfinger", "panda_rightfinger"),
+                           grip_force=GRIP_FORCE, rigid={"enable_torsional_friction": True, "noslip_iterations": 10})
 
     def object_names(self):
         return {"mug": "mug", "mug handle": "mug handle", "bowl": "bowl", "water": "water"}
@@ -155,8 +163,12 @@ class PourMug(PourWater):
 
     def build(self, scene: GenesisScene, rng):
         self.mug_xy, self.bowl_xy = self._layout(rng)
-        self._add_container(scene, "bowl", G.container_mjcf("bowl", BOWL_R, BOWL_H, BOWL_WALL, BOWL_FLOOR, free=False),
-                            (self.bowl_xy[0], self.bowl_xy[1], F.TABLE_TOP_Z), (0.92, 0.92, 0.88))
+        scene.handles.entities["bowl"] = scene.gs.add_entity(
+            gs.morphs.MJCF(file=G.container_mjcf("bowl", BOWL_R, BOWL_H, BOWL_WALL, BOWL_FLOOR, free=False),
+                           pos=(self.bowl_xy[0], self.bowl_xy[1], F.TABLE_TOP_Z)),
+            material=gs.materials.Rigid(needs_coup=True, coup_friction=0.4, friction=0.4),
+            surface=gs.surfaces.Default(color=(0.92, 0.92, 0.88)),
+        )
         quat = (np.cos(0.5 * MUG_YAW), 0.0, 0.0, np.sin(0.5 * MUG_YAW))
         self.mug = scene.gs.add_entity(
             gs.morphs.MJCF(file=mug_mjcf(), pos=(self.mug_xy[0], self.mug_xy[1], F.TABLE_TOP_Z), quat=quat,
@@ -174,7 +186,7 @@ class PourMug(PourWater):
         self.liquid = scene.gs.add_entity(
             gs.morphs.Cylinder(pos=(self.mug_xy[0], self.mug_xy[1], z0 + 0.5 * h), radius=r_in, height=h),
             material=gs.materials.MPM.Liquid(E=LIQUID_E, nu=0.2, rho=1000.0, sampler="regular"),
-            surface=self.surface(),
+            surface=gs.surfaces.Water(color=(0.55, 0.75, 0.95)),
         )
         scene.handles.entities[self.liquid_name] = self.liquid
         scene.handles.positions[self.liquid_name] = lambda: to_np(self.liquid.get_particles_pos()).reshape(-1, 3)
@@ -202,6 +214,21 @@ class PourMug(PourWater):
         q = (p - T[:3, 3]) @ T[:3, :3]
         r = np.linalg.norm(q[:, :2], axis=1)
         return (r < CUP_R - CUP_WALL + 0.004) & (q[:, 2] > CUP_FLOOR - 0.006) & (q[:, 2] < CUP_H + 0.004)
+
+    def _in_bowl(self, p):
+        d = np.linalg.norm(p[:, :2] - self.bowl_xy, axis=1)
+        return (d < BOWL_R - BOWL_WALL + 0.004) & (p[:, 2] > F.TABLE_TOP_Z) & (p[:, 2] < F.TABLE_TOP_Z + BOWL_H + 0.02)
+
+    def _goal_points(self, n):
+        rng = np.random.default_rng(0)
+        r = (BOWL_R - BOWL_WALL) * np.sqrt(rng.uniform(0, 1, n))
+        th = rng.uniform(0, 2 * np.pi, n)
+        z = F.TABLE_TOP_Z + BOWL_FLOOR + rng.uniform(0.002, 0.02, n)
+        return np.stack([self.bowl_xy[0] + r * np.cos(th), self.bowl_xy[1] + r * np.sin(th), z], 1)
+
+    def distance(self, scene):
+        p = scene.positions(self.liquid_name)
+        return chamfer(p[:: max(1, len(p) // 600)], self._goal_points(600))
 
     def score(self, scene):
         p = scene.positions(self.liquid_name)

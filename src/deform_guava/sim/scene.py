@@ -1,4 +1,4 @@
-"""Genesis scene: PD-controlled Franka Panda + table + deformables (DLO-Lab rods, PBD cloth or SPH liquid).
+"""Genesis scene: PD-controlled Franka Panda + table + deformables (DLO-Lab rods, IPC cloth or MPM liquid).
 
 The arm tracks joint targets under a joint speed limit with stiff PD control, so it pushes on and is pushed by
 the deformables through Genesis's couplers. The fingers close under force control (so a rope is held by

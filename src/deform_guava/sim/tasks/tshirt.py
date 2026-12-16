@@ -22,7 +22,6 @@ from .. import geometry as G
 from ..camera import look_at
 from ..scene import GenesisScene, SimSettings, to_np
 from .base import InitialRobot, Task, chamfer, goal_reward, result
-from .cloth import GOAL_COLOR, _reflect_point
 
 SHIRT = Path(__file__).resolve().parents[1] / "assets" / "shirts" / "foldnet_tshirt_sp_0_w50.obj"
 LAYER = 0.0025
@@ -41,6 +40,11 @@ FINGER_KP = 2000.0
 FINGER_KV = 60.0
 FINGER_FORCE = 70.0
 GRASP_BOX = (0.012, 0.012, 0.02, 0.016)
+GOAL_COLOR = (0.15, 0.75, 0.3)
+
+
+def _reflect_point(p, f_point, f_normal):
+    return p - 2 * float((p - f_point) @ f_normal) * f_normal
 
 
 class ShirtGrasp:

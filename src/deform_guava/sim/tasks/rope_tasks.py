@@ -12,15 +12,21 @@ from genesis.engine.solvers.rod_solver import RodMaterial
 from .. import franka as F
 from .. import geometry as G
 from ..camera import look_at
-from ..scene import GenesisScene, to_np
+from ..scene import GenesisScene, SimSettings, to_np
 from . import rope_layouts as RL
-from .base import InitialRobot, result
-from .rope import ROPE_R as THIN_R
-from .rope import RopeTask, resample
+from .base import InitialRobot, Task, result
 
 TOP = F.TABLE_TOP_Z
+THIN_R = 0.006
 ROPE_R = 0.009
 ROPE_Z = TOP + ROPE_R + 0.001
+
+
+def resample(path: np.ndarray, n: int) -> np.ndarray:
+    """n points equally spaced in arc length along a polyline."""
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+    t = np.linspace(0.0, s[-1], n)
+    return np.stack([np.interp(t, s, path[:, k]) for k in range(path.shape[1])], 1)
 
 
 def line(a, b, n=100, z=ROPE_Z):
@@ -100,7 +106,7 @@ def ring_mjcf(tag: str, radius: float, tube: float, depth: float, n_seg: int = 3
     return str(path)
 
 
-class RopeManipTask(RopeTask):
+class RopeManipTask(Task):
     """Rope tasks solved by grasping the rope (friction between the fingers), moving it and releasing it."""
 
     rope_color = (0.85, 0.20, 0.15)
@@ -110,10 +116,8 @@ class RopeManipTask(RopeTask):
     max_speed = 2.0
 
     def sim_settings(self):
-        s = super().sim_settings()
-        s.grip_position = -0.025
-        s.robot_friction = 2.0
-        return s
+        return SimSettings(substep_dt=1e-3, precision="64", table_friction=0.5, grip_position=-0.025,
+                           robot_friction=2.0)
 
     def material(self):
         a = (THIN_R / ROPE_R) ** 4 * self.stiffness_scale

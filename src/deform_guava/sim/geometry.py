@@ -73,26 +73,6 @@ def cup_mesh(radius: float, height: float, wall: float, floor: float, segments: 
     return mesh
 
 
-
-
-def sheet_mesh(mask_fn, half_extent_xy, spacing):
-    """Triangulated planar grid (z = 0) keeping the cells whose corners all satisfy mask_fn(x, y)."""
-    xs = np.arange(-half_extent_xy[0], half_extent_xy[0] + 0.5 * spacing, spacing)
-    ys = np.arange(-half_extent_xy[1], half_extent_xy[1] + 0.5 * spacing, spacing)
-    X, Y = np.meshgrid(xs, ys, indexing="ij")
-    inside = mask_fn(X, Y)
-    idx = -np.ones(X.shape, dtype=np.int64)
-    idx[inside] = np.arange(inside.sum())
-    verts = np.stack([X[inside], Y[inside], np.zeros(inside.sum())], 1)
-    a, b, c, d = idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]
-    ok = (a >= 0) & (b >= 0) & (c >= 0) & (d >= 0)
-    faces = np.concatenate([np.stack([a[ok], b[ok], c[ok]], 1), np.stack([a[ok], c[ok], d[ok]], 1)])
-    used = np.unique(faces)
-    remap = -np.ones(len(verts), dtype=np.int64)
-    remap[used] = np.arange(len(used))
-    return verts[used], remap[faces]
-
-
 def strip_mesh(points_xy, z, width, height):
     """Thin flat boxes along consecutive 2D points (a goal marker drawn on the table)."""
     boxes = []

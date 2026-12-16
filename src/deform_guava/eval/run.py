@@ -2,7 +2,7 @@
 
 Needs a model server on :8000 (deform_guava.serve.vlm or vLLM), or --provider for a hosted model, and SAM3 on :8114.
 
-    PYOPENGL_PLATFORM=egl python -m deform_guava.eval.run --task genesis_push_rope --episodes 3 --output-dir <dir>
+    PYOPENGL_PLATFORM=egl python -m deform_guava.eval.run --task genesis_separate_ropes --episodes 3 --output-dir <dir>
 """
 from __future__ import annotations
 

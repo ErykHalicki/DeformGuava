@@ -1,6 +1,6 @@
 """Run each task's scripted demo on the Genesis scene and record videos + scores.
 
-    PYOPENGL_PLATFORM=egl python scripts/render_demos.py --tasks genesis_push_rope
+    PYOPENGL_PLATFORM=egl python scripts/render_demos.py --tasks genesis_separate_ropes
 """
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from deform_guava.sim.env import make_genesis_env
 from deform_guava.demos.scripted import Scripted
 from deform_guava.sim.tasks import TASKS
 
-DEFAULT_SEEDS = {"genesis_whip_rope": 1}
 VIEWS = {"closeup": "taskview"}
 
 
@@ -80,7 +79,7 @@ def main():
                             "--height", str(args.height)], check=False)
         return
     for name in args.tasks:
-        render_task(name, DEFAULT_SEEDS.get(name, 0), out, (args.width, args.height))
+        render_task(name, 0, out, (args.width, args.height))
 
 
 if __name__ == "__main__":

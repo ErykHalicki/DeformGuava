@@ -12,7 +12,6 @@ from deform_guava.demos.rope_demos import (REACH_X, lay_waypoints, lift_grasp, p
                          wiring_start_yaw)
 from deform_guava.demos.scripted import _axis_angle
 from deform_guava.sim.tasks import pour_mug as M
-from deform_guava.sim.tasks.pour import BOWL_H
 
 
 def table(w):
@@ -43,7 +42,7 @@ def pour_mug(env):
     rel, axis, sgn = min(((R @ _axis_angle(np.array(e, float), np.deg2rad(sgn * tilt)) @ R.T @ (lip - p), axis, sgn)
                           for axis, e in (("x", [1, 0, 0]), ("y", [0, 1, 0])) for sgn in (1.0, -1.0)),
                          key=lambda c: c[0][2])
-    goal = np.array([task.bowl_xy[0], task.bowl_xy[1], F.TABLE_TOP_Z + BOWL_H + 0.035])
+    goal = np.array([task.bowl_xy[0], task.bowl_xy[1], F.TABLE_TOP_Z + M.BOWL_H + 0.035])
     yield call("move", target_position=table(goal - rel))
     for _ in range(5):
         yield call("rotate", angle_deg=sgn * tilt / 5, axis=axis)
