@@ -23,7 +23,8 @@ ROLES = {"user": "human", "assistant": "gpt", "tool": "tool"}
 
 def episodes(roots: list[Path]):
     for root in roots:
-        yield from sorted(root.rglob("full/episode_*/result.json"))
+        for path in sorted(root.rglob("full/episode_*/result.json")):
+            yield root, path
 
 
 def _link(src: Path, dst: Path):
@@ -93,8 +94,8 @@ def main():
                     help="success: only episodes that pass the task rule (eval.results.RESCORE where set)")
     a = ap.parse_args()
     (a.out / "images").mkdir(parents=True, exist_ok=True)
-    kept, skipped = [], {}
-    for path in episodes(a.roots):
+    kept, skipped, ids = [], {}, set()
+    for root, path in episodes(a.roots):
         result = json.loads(path.read_text())
         if result["end_reason"] == "infrastructure_error":
             skipped["infrastructure_error"] = skipped.get("infrastructure_error", 0) + 1
@@ -103,7 +104,11 @@ def main():
             skipped["failure"] = skipped.get("failure", 0) + 1
             continue
         trial = next((p for p in path.parts if p.startswith("trial_")), "trial")
-        prefix = f"{result['task']}_{trial}_seed{result['seed_label']}_ep{result['episode']:03d}"
+        prefix = (f"{root.resolve().name}_{result['task']}_{trial}_seed{result['seed_label']}"
+                  f"_ep{result['episode']:03d}")
+        if prefix in ids:
+            raise SystemExit(f"two episodes share the id {prefix}; pass each run folder as its own root")
+        ids.add(prefix)
         kept.append(record(path, a.out, prefix))
     with (a.out / "data.jsonl").open("w") as f:
         for r in kept:
