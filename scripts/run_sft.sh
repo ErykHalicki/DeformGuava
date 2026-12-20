@@ -86,11 +86,6 @@ case "${DATASET%%#*}" in
 esac
 mkdir -p "$OUTPUT_DIR"
 
-SILENCE_TRITON_WARNINGS=${SILENCE_TRITON_WARNINGS:-1}
-if [[ "$SILENCE_TRITON_WARNINGS" == "1" && -x "$HOME/.local/bin/gcc-no-cpp-warn" ]]; then
-    export CC="$HOME/.local/bin/gcc-no-cpp-warn"
-fi
-
 cd "$REPO_ROOT"
 
 "$VENV_PATH/bin/swift" sft \

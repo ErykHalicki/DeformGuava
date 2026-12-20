@@ -92,7 +92,7 @@ def claim(task_dir: Path, k: int) -> Path | None:
 
 def run_batched(a, trials, task_dir: Path):
     prompt = a.system_prompt.read_text()
-    cfg = task_config(a.task, a.camera, a.size, a.sam3_url, a.video_size)
+    cfg = task_config(a.task, a.camera, a.size, a.sam3_url, a.video_size, a.backdrop)
     tag = str(os.getpid())
     effective = task_dir / f"batch_{tag}_effective-config.yaml"
     effective.write_text(yaml.safe_dump(cfg, sort_keys=False))
@@ -104,7 +104,7 @@ def run_batched(a, trials, task_dir: Path):
     t = time.time()
     core = BatchCore(a.task, trials[:B], cameras=[a.camera], cam_size=(a.size, a.size),
                      pause_while_thinking=a.mode == "exact", lockstep=a.mode == "lockstep", layout_seeds=trials,
-                     video_size=a.video_size)
+                     video_size=a.video_size, backdrop=a.backdrop)
     build_s = time.time() - t
 
     sam3.requests = _IORequests(core)
@@ -126,7 +126,8 @@ def run_batched(a, trials, task_dir: Path):
                     root.mkdir()
                     (root / "prompt_full.txt").write_text(prompt)
                     (root / "effective-config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
-                    write(root / "protocol.json", protocol(a, k, batched={"batch": a.batch, "mode": a.mode}))
+                    write(root / "protocol.json", protocol(a, k, batched={"batch": a.batch, "mode": a.mode,
+                                                                            "backdrop": core.backdrop}))
                     t0 = time.time()
                     engine = engines[env.i]
                     vlm = io_client(OracleClient(engine, a.task, a.model) if a.oracle else client, core)
@@ -165,7 +166,8 @@ def run_pool(a, trials, task_dir: Path, cores=None):
     for c in cores or ():
         free.put(c)
     passthrough = ["--model", a.model, "--sam3-url", a.sam3_url, "--system-prompt",
-                   str(a.system_prompt), "--camera", a.camera, "--size", str(a.size), "--max-actions",
+                   str(a.system_prompt), "--camera", a.camera, "--size", str(a.size), "--backdrop", a.backdrop,
+                   "--max-actions",
                    str(a.max_actions), "--max-decisions", str(a.max_decisions), "--settle", str(a.settle),
                    "--video-fps", str(a.video_fps)] + (["--record-video"] if a.record_video else []) + \
         (["--oracle"] if a.oracle else []) + (["--video-size", str(a.video_size)] if a.video_size else []) + \

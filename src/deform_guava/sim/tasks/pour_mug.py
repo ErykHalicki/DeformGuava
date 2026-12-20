@@ -14,11 +14,11 @@ import trimesh
 
 import genesis as gs
 
-from .. import franka as F
 from .. import geometry as G
-from ..camera import look_at
+from ..kinematics import transform, wxyz_to_mat
+from ..rig import RIGS
 from ..scene import GenesisScene, SimSettings, to_np
-from .base import InitialRobot, Task, chamfer, result
+from .base import Task, chamfer, result
 
 CUP_R, CUP_H, CUP_WALL, CUP_FLOOR = 0.05, 0.075, 0.012, 0.012
 BOWL_R, BOWL_H, BOWL_WALL, BOWL_FLOOR = 0.08, 0.07, 0.012, 0.012
@@ -143,14 +143,15 @@ class PourMug(Task):
     particles = True
     fill = 0.55
     success_fraction = 0.8
-    video_camera = look_at((0.50, 0.04, 1.06), (-0.03, 0.0, 0.91), 48)
+    video_view = ((0.50, 0.04, 0.26), (-0.03, 0.0, 0.11), 48.0)
 
     def sim_settings(self):
         pad = 3.0 / GRID_DENSITY - 3.0 / 128.0
+        x, y, z = RIGS[self.rig].table_point()
         return SimSettings(substep_dt=1e-3, precision="32", mpm_grid_density=GRID_DENSITY, mpm_thin_walls=True,
-                           particle_lower=(-0.24 - pad, -0.32 - pad, F.TABLE_TOP_Z - 0.02 - pad),
-                           particle_upper=(0.24 + pad, 0.30 + pad, F.TABLE_TOP_Z + 0.42 + pad),
-                           robot_coup_links=("panda_hand", "panda_leftfinger", "panda_rightfinger"),
+                           particle_lower=(x - 0.24 - pad, y - 0.32 - pad, z - 0.02 - pad),
+                           particle_upper=(x + 0.24 + pad, y + 0.30 + pad, z + 0.42 + pad),
+                           robot_coup_links="gripper",
                            grip_force=GRIP_FORCE, rigid={"enable_torsional_friction": True, "noslip_iterations": 10})
 
     def object_names(self):
@@ -162,16 +163,18 @@ class PourMug(Task):
         return mug_xy, bowl_xy
 
     def build(self, scene: GenesisScene, rng):
-        self.mug_xy, self.bowl_xy = self._layout(rng)
+        center = scene.rig.table_point()
+        self.top = top = center[2]
+        self.mug_xy, self.bowl_xy = (xy + center[:2] for xy in self._layout(rng))
         scene.handles.entities["bowl"] = scene.gs.add_entity(
             gs.morphs.MJCF(file=G.container_mjcf("bowl", BOWL_R, BOWL_H, BOWL_WALL, BOWL_FLOOR, free=False),
-                           pos=(self.bowl_xy[0], self.bowl_xy[1], F.TABLE_TOP_Z)),
+                           pos=(self.bowl_xy[0], self.bowl_xy[1], top)),
             material=gs.materials.Rigid(needs_coup=True, coup_friction=0.4, friction=0.4),
             surface=gs.surfaces.Default(color=(0.92, 0.92, 0.88)),
         )
         quat = (np.cos(0.5 * MUG_YAW), 0.0, 0.0, np.sin(0.5 * MUG_YAW))
         self.mug = scene.gs.add_entity(
-            gs.morphs.MJCF(file=mug_mjcf(), pos=(self.mug_xy[0], self.mug_xy[1], F.TABLE_TOP_Z), quat=quat,
+            gs.morphs.MJCF(file=mug_mjcf(), pos=(self.mug_xy[0], self.mug_xy[1], top), quat=quat,
                            convexify=False, watertighten=None, align=False),
             material=gs.materials.Rigid(needs_coup=True, coup_friction=0.4, friction=0.6,
                                         friction_torsional=HANDLE_PATCH, sdf_cell_size=CUP_SDF_CELL, sdf_max_res=256),
@@ -181,7 +184,7 @@ class PourMug(Task):
         scene.handles.positions["mug"] = lambda: self.mug_pose(scene)[:3, 3].copy()
         scene.handles.positions["mug handle"] = lambda: self.grasp_point(scene)
         r_in = CUP_R - CUP_WALL - 0.5 * PARTICLE
-        z0 = F.TABLE_TOP_Z + CUP_FLOOR + 0.5 * PARTICLE
+        z0 = top + CUP_FLOOR + 0.5 * PARTICLE
         h = self.fill * (CUP_H - CUP_FLOOR)
         self.liquid = scene.gs.add_entity(
             gs.morphs.Cylinder(pos=(self.mug_xy[0], self.mug_xy[1], z0 + 0.5 * h), radius=r_in, height=h),
@@ -191,18 +194,13 @@ class PourMug(Task):
         scene.handles.entities[self.liquid_name] = self.liquid
         scene.handles.positions[self.liquid_name] = lambda: to_np(self.liquid.get_particles_pos()).reshape(-1, 3)
 
-    def initial_robot(self, scene: GenesisScene, rng):
-        return InitialRobot(F.HOME_JOINTS.copy(), F.FINGER_MAX)
-
     def after_reset(self, scene: GenesisScene):
         f = np.full(2, FINGER_FORCE_MAX)
-        scene.franka.set_dofs_force_range(-f, f, scene.fingers)
+        arm = scene.arms[0]
+        arm.entity.set_dofs_force_range(-f, f, arm.fingers)
 
     def mug_pose(self, scene) -> np.ndarray:
-        T = np.eye(4)
-        T[:3, :3] = F.wxyz_to_mat(to_np(self.mug.get_quat()).reshape(-1))
-        T[:3, 3] = to_np(self.mug.get_pos()).reshape(-1)
-        return T
+        return transform(wxyz_to_mat(to_np(self.mug.get_quat()).reshape(-1)), to_np(self.mug.get_pos()).reshape(-1))
 
     def grasp_point(self, scene) -> np.ndarray:
         T = self.mug_pose(scene)
@@ -217,13 +215,13 @@ class PourMug(Task):
 
     def _in_bowl(self, p):
         d = np.linalg.norm(p[:, :2] - self.bowl_xy, axis=1)
-        return (d < BOWL_R - BOWL_WALL + 0.004) & (p[:, 2] > F.TABLE_TOP_Z) & (p[:, 2] < F.TABLE_TOP_Z + BOWL_H + 0.02)
+        return (d < BOWL_R - BOWL_WALL + 0.004) & (p[:, 2] > self.top) & (p[:, 2] < self.top + BOWL_H + 0.02)
 
     def _goal_points(self, n):
         rng = np.random.default_rng(0)
         r = (BOWL_R - BOWL_WALL) * np.sqrt(rng.uniform(0, 1, n))
         th = rng.uniform(0, 2 * np.pi, n)
-        z = F.TABLE_TOP_Z + BOWL_FLOOR + rng.uniform(0.002, 0.02, n)
+        z = self.top + BOWL_FLOOR + rng.uniform(0.002, 0.02, n)
         return np.stack([self.bowl_xy[0] + r * np.cos(th), self.bowl_xy[1] + r * np.sin(th), z], 1)
 
     def distance(self, scene):

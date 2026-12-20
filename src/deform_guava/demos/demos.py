@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from deform_guava.sim import franka as F
 from deform_guava.demos.scripted import _axis_angle
 from deform_guava.sim.tasks import pour_mug
 
@@ -13,7 +12,7 @@ def pour_mug_demo(s, tilt=-125.0, lip_dz=0.035, lift=0.10, aim=(0.0, 0.0)):
     raise, tilt back, put the mug down where it was and let go."""
     task, scene = s.env.task, s.env.scene
     M = pour_mug
-    R = F.down_rotation(0.0)
+    R = s.arms[0].down_rotation(0.0)
     s.gripper(1.0, 2)
     s.wait(10)
     g = task.grasp_point(scene)
@@ -24,7 +23,7 @@ def pour_mug_demo(s, tilt=-125.0, lip_dz=0.035, lift=0.10, aim=(0.0, 0.0)):
     T = task.mug_pose(scene)
     lip = np.array([-M.CUP_R + 0.5 * M.CUP_WALL, 0.0, M.CUP_H]) - np.array([M.GRASP_U, 0.0, M.HANDLE_TOP_Z])
     lip_rel = _axis_angle(np.array([1.0, 0.0, 0.0]), np.deg2rad(tilt)) @ T[:3, :3] @ lip
-    target = np.array([task.bowl_xy[0] + aim[0], task.bowl_xy[1] + aim[1], F.TABLE_TOP_Z + M.BOWL_H + lip_dz])
+    target = np.array([task.bowl_xy[0] + aim[0], task.bowl_xy[1] + aim[1], task.top + M.BOWL_H + lip_dz])
     s.move(target - lip_rel, steps=40, hold=4)
     s.rotate(tilt, "x", steps=50, hold=30)
     s.move(s.pos + [0, 0, 0.08], steps=12)
@@ -36,48 +35,83 @@ def pour_mug_demo(s, tilt=-125.0, lip_dz=0.035, lift=0.10, aim=(0.0, 0.0)):
     s.wait(10)
 
 
-TSHIRT = dict(settle=10, grasp_dz=0.007, close_steps=14, arc_height=0.8, min_height=0.04, arc_points=14, arc_steps=3,
-              place_dz=0.02, overshoot=0.025, open_steps=10, sweep=dict(sleeve=0.04, hem=0.0), sweep_dz=0.01,
-              sweep_steps=8, retreat_steps=12, probe=0.02)
+TSHIRT = dict(settle=10, open=0.6, grasp_dz=0.011, close_steps=14, arc_height=0.8, min_height=0.04, arc_points=14,
+              arc_steps=3, place_dz=0.02, overshoot=0.025, open_steps=10, sweep=dict(sleeve=0.04, hem=0.0),
+              sweep_dz=0.01, sweep_steps=8, retreat_steps=12, probe=0.02, transit_speed=np.inf, transit_turn=np.inf)
 
 
 def _cloth_top(s, xy, r):
     p = s.env.scene.positions("cloth")
+    top = s.env.scene.rig.table_top_z
     near = np.linalg.norm(p[:, :2] - xy, axis=1) < r
-    return max(F.TABLE_TOP_Z, float(p[near, 2].max())) if near.any() else F.TABLE_TOP_Z
+    return max(top, float(p[near, 2].max())) if near.any() else top
+
+
+def fold_arc(pick, place, z0, z1, p=TSHIRT):
+    """Waypoints of a slack half circle about the crease, from the pick to a little past its mirror image."""
+    u = (place - pick) / np.linalg.norm(place - pick)
+    c, r = 0.5 * (pick + place), 0.5 * np.linalg.norm(place - pick)
+    h = max(p["arc_height"] * r, p["min_height"])
+    th = np.linspace(0.0, np.pi, p["arc_points"] + 1)[1:, None]
+    xy = c + np.cos(th) * (pick - c) + p["overshoot"] * th / np.pi * u
+    return np.concatenate([xy, z0 + (z1 - z0) * th / np.pi + h * np.sin(th)], 1)
+
+
+def _transit_steps(s, targets, p=TSHIRT):
+    """Control steps for the arms to reach their (position, rotation) targets within the transit speed limits."""
+    need = 0.0
+    for i, (pos, R) in targets.items():
+        turn = np.arccos(np.clip(0.5 * (np.trace(s.Rs[i].T @ R) - 1.0), -1.0, 1.0))
+        need = max(need, np.linalg.norm(np.asarray(pos) - s.poss[i]) / p["transit_speed"], turn / p["transit_turn"])
+    return max(16, int(np.ceil(need / s.env.scene.CONTROL_DT)))
 
 
 def tshirt_fold_demo(s):
-    """Each fold grasps the tracked pick point just below the local cloth top (as a depth-based grasp would), swings it
-    about the crease on a slack half circle a little past its mirror image, lets go a little above the cloth and
-    sweeps the open fingers on across a sleeve fold so the released flap lies down."""
-    task = s.env.task
+    """Fold as a person does: both sleeves in, then the bottom half up by its two hem corners. Each fold goes to
+    the arm nearest its pick, and the arms that have one move together, so two arms do each pair at once and a
+    single arm does them in turn. A hand grasps its tracked pick point just above the local cloth top (as a
+    depth-based grasp would), swings it about the crease on a slack half circle a little past its mirror image and
+    lets go a little above the cloth; after a sleeve fold the open fingers sweep on so the released flap lies down."""
+    task, scene = s.env.task, s.env.scene
     p = TSHIRT
-    s.gripper(1.0, 2)
+    home = {i: (s.poss[i].copy(), s.Rs[i].copy()) for i in range(len(scene.arms))}
+    s.grippers({i: p["open"] for i in home}, 2)
     s.wait(p["settle"])
-    for f in task.folds:
-        pick, place = s.env.scene.positions("cloth")[f.pick_vertex, :2], f.place
-        u = (place - pick) / np.linalg.norm(place - pick)
-        R = F.down_rotation(task.yaw + f.grip_yaw)
-        z0 = _cloth_top(s, pick, p["probe"]) + p["grasp_dz"]
-        s.move([pick[0], pick[1], z0 + 0.07], R, steps=16)
-        s.move([pick[0], pick[1], z0], R, steps=10)
-        s.gripper(0.0, p["close_steps"])
-        end = place + p["overshoot"] * u
-        z1 = _cloth_top(s, end, p["probe"]) + p["place_dz"]
-        c, r = 0.5 * (pick + place), 0.5 * np.linalg.norm(place - pick)
-        h = max(p["arc_height"] * r, p["min_height"])
-        for th in np.linspace(0.0, np.pi, p["arc_points"] + 1)[1:]:
-            xy = c + np.cos(th) * (pick - c) + p["overshoot"] * th / np.pi * u
-            z = z0 + (z1 - z0) * th / np.pi + h * np.sin(th)
-            s.move([xy[0], xy[1], z], R, steps=p["arc_steps"])
-        s.gripper(1.0, p["open_steps"])
-        out = end + p["sweep"][f.kind] * u
-        if p["sweep"][f.kind] > 0:
-            s.move([out[0], out[1], z1 + p["sweep_dz"]], R, steps=p["sweep_steps"])
-        s.move([out[0], out[1], z1 + 0.07], R, steps=p["retreat_steps"])
-        s.wait(4)
-    s.move([0.1, 0.0, 1.0], F.down_rotation(task.yaw), steps=20)
+    for kind in ("sleeve", "hem"):
+        todo = [f for f in task.folds if f.kind == kind]
+        while todo:
+            folds = {}
+            for f in list(todo):
+                i = scene.rig.nearest_arm(f.pick)
+                if i not in folds:
+                    folds[i] = f
+                    todo.remove(f)
+            _fold_together(s, folds, kind, p)
+    s.move_arms(home, steps=_transit_steps(s, home, p))
+
+
+def _fold_together(s, folds, kind, p):
+    task, scene = s.env.task, s.env.scene
+    cloth = scene.positions("cloth")
+    pick = {i: cloth[f.pick_vertex, :2].copy() for i, f in folds.items()}
+    R = {i: scene.arms[i].down_rotation(task.yaw + f.grip_yaw, pick[i]) for i, f in folds.items()}
+    z0 = {i: _cloth_top(s, pick[i], p["probe"]) + p["grasp_dz"] for i in folds}
+    hover = {i: (np.array([*pick[i], z0[i] + 0.07]), R[i]) for i in folds}
+    s.move_arms(hover, steps=_transit_steps(s, hover, p))
+    s.move_arms({i: [*pick[i], z0[i]] for i in folds}, steps=10)
+    s.grippers({i: 0.0 for i in folds}, p["close_steps"])
+    u = {i: (f.place - pick[i]) / np.linalg.norm(f.place - pick[i]) for i, f in folds.items()}
+    end = {i: f.place + p["overshoot"] * u[i] for i, f in folds.items()}
+    z1 = {i: _cloth_top(s, end[i], p["probe"]) + p["place_dz"] for i in folds}
+    arc = {i: fold_arc(pick[i], f.place, z0[i], z1[i], p) for i, f in folds.items()}
+    for k in range(p["arc_points"]):
+        s.move_arms({i: arc[i][k] for i in folds}, steps=p["arc_steps"])
+    s.grippers({i: p["open"] for i in folds}, p["open_steps"])
+    out = {i: end[i] + p["sweep"][kind] * u[i] for i in folds}
+    if p["sweep"][kind] > 0:
+        s.move_arms({i: [*out[i], z1[i] + p["sweep_dz"]] for i in folds}, steps=p["sweep_steps"])
+    s.move_arms({i: [*out[i], z1[i] + 0.07] for i in folds}, steps=p["retreat_steps"])
+    s.wait(4)
 
 
 DEMOS = {

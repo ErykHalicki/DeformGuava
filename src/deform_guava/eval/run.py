@@ -25,7 +25,7 @@ SFT_PROMPT = REPO / "configs/prompts/finetuned_think.txt"
 
 
 def task_config(task_name: str, camera: str = "frontview", size: int = 512, sam3_url: str = "http://127.0.0.1:8114",
-                video_size: int | None = None) -> dict:
+                video_size: int | None = None, backdrop: str = "auto") -> dict:
     task = TASKS[task_name]()
     names = task.object_names() if hasattr(task, "object_names") else {}
     return {
@@ -33,7 +33,7 @@ def task_config(task_name: str, camera: str = "frontview", size: int = 512, sam3
         "stop_on_reward": False,
         "sim": {"task": task_name, "motion_speed": 1.0,
                 "camera": {"name": camera, "width": size, "height": size, "video_size": video_size},
-                "object_aliases": {v: v for v in names.values()}},
+                "object_aliases": {v: v for v in names.values()}, "backdrop": backdrop},
         "robot": {"sam3_url": sam3_url, "sam3_debug": False, "bbox_debug": False, "grasp_steps_per_iter": 2},
     }
 
@@ -45,6 +45,9 @@ def add_eval_arguments(ap):
     ap.add_argument("--system-prompt", type=Path, default=SFT_PROMPT)
     ap.add_argument("--camera", default="frontview")
     ap.add_argument("--size", type=int, default=512)
+    ap.add_argument("--backdrop", default="auto",
+                    help="HDRI behind the scene: auto (one per seed), the start of an HDRI file name (MR_INT-004),"
+                         " a .hdr path, or none")
     ap.add_argument("--max-actions", type=int, default=25)
     ap.add_argument("--max-decisions", type=int, default=25)
     ap.add_argument("--settle", type=int, default=20)
@@ -56,7 +59,8 @@ def add_eval_arguments(ap):
 
 
 def protocol(a, seed_base, **extra):
-    return {"task": a.task, "model": a.model, "endpoint": a.vlm_url, "camera": a.camera, "prompt": str(a.system_prompt),
+    return {"task": a.task, "model": a.model, "endpoint": a.vlm_url, "camera": a.camera, "backdrop": a.backdrop,
+            "prompt": str(a.system_prompt),
             "max_actions": a.max_actions, "max_decisions": a.max_decisions, "seed_base": seed_base,
             "initial_settle_steps": a.settle, "frame": "table-aligned", "parser": "first-call-compatibility-audited",
             "perception": "sam3", "grasp": "pca", "temperature": "provider default" if a.provider else 0,
@@ -86,7 +90,7 @@ def main():
     root.mkdir(parents=True, exist_ok=False)
     prompt = a.system_prompt.read_text()
     (root / "prompt_full.txt").write_text(prompt)
-    cfg = task_config(a.task, a.camera, a.size, a.sam3_url, a.video_size)
+    cfg = task_config(a.task, a.camera, a.size, a.sam3_url, a.video_size, a.backdrop)
     (root / "effective-config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
     write(root / "protocol.json", protocol(a, a.seed_base))
 

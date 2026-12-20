@@ -1,13 +1,12 @@
-"""Scripted pick-move-release demos for the rope tasks in tasks/rope_tasks.py (top-down grasps only)."""
+"""Scripted pick-move-release demos for the rope tasks in tasks/rope_tasks.py (top-down grasps only), driving the
+first arm of the rig. Heights are above the table top and ``REACH_X`` is ahead of the task's origin."""
 from __future__ import annotations
 
 import numpy as np
 
-from deform_guava.sim import franka as F
 from deform_guava.sim.tasks import rope_layouts as RL
-from deform_guava.sim.tasks.rope_tasks import TOP
 
-GRASP_Z = TOP + 0.013
+GRASP_DZ = 0.013
 HOVER = 0.10
 REACH_X = 0.12
 
@@ -23,11 +22,19 @@ def rope_yaw(points, i):
     return (yaw - YAW_MID + np.pi / 2) % np.pi + YAW_MID - np.pi / 2
 
 
+def table_top(s) -> float:
+    return s.env.scene.rig.table_top_z
+
+
+def down(s, yaw):
+    return s.arms[0].down_rotation(yaw)
+
+
 def settle(s, tol=0.003, tol_z=0.01, max_steps=30):
     """Wait until the measured TCP reaches the commanded position (the wrist lags on large turns)."""
+    a = s.arms[0]
     for _ in range(max_steps):
-        sc = s.env.scene
-        e = sc.tcp_world(sc.measured_q())[:3, 3] - s.pos
+        e = a.tcp_world(a.measured_q())[:3, 3] - s.pos
         if np.linalg.norm(e[:2]) < tol and abs(e[2]) < tol_z:
             break
         s.wait(1)
@@ -49,38 +56,40 @@ def go(s, pos, yaw=None, steps=12, max_turn=0.5):
     p0, p1 = s.pos.copy(), np.asarray(pos, float)
     for k in range(1, n + 1):
         a = k / n
-        s.move(p0 + a * (p1 - p0), F.down_rotation(y0 + a * (y1 - y0)), steps=int(np.ceil(steps / n)))
+        s.move(p0 + a * (p1 - p0), down(s, y0 + a * (y1 - y0)), steps=int(np.ceil(steps / n)))
     s.yaw = y1
 
 
-def pick(s, xy, yaw, z=GRASP_Z, lift=0.04, close_steps=12, open_frac=1.0):
+def pick(s, xy, yaw, z=GRASP_DZ, lift=0.04, close_steps=12, open_frac=1.0):
+    top = table_top(s)
     s.gripper(open_frac, 2)
-    go(s, [xy[0], xy[1], TOP + HOVER], yaw, steps=16)
+    go(s, [xy[0], xy[1], top + HOVER], yaw, steps=16)
     settle(s)
-    go(s, [xy[0], xy[1], z], steps=12)
+    go(s, [xy[0], xy[1], top + z], steps=12)
     s.wait(3)
     settle(s)
     close(s, close_steps)
-    go(s, [xy[0], xy[1], TOP + lift], steps=8)
+    go(s, [xy[0], xy[1], top + lift], steps=8)
 
 
 def close(s, steps=12, max_extra=30):
     """Close the gripper and wait until the fingers stop moving (as the real gripper's grasp call does)."""
     s.gripper(0.0, steps)
-    w = s.env.scene.finger_opening()
+    w = s.arms[0].finger_opening()
     for _ in range(max_extra):
         s.wait(1)
-        w1 = s.env.scene.finger_opening()
+        w1 = s.arms[0].finger_opening()
         if abs(w1 - w) < 2e-4:
             break
         w = w1
 
 
 def release(s, z=None, open_steps=10, up=HOVER):
+    top = table_top(s)
     if z is not None:
-        s.move([s.pos[0], s.pos[1], z], steps=8)
+        s.move([s.pos[0], s.pos[1], top + z], steps=8)
     s.gripper(1.0, open_steps)
-    s.move([s.pos[0], s.pos[1], TOP + up], steps=10)
+    s.move([s.pos[0], s.pos[1], top + up], steps=10)
 
 
 def wrist_low(yaw, room=2.8):
@@ -116,7 +125,7 @@ def drag_around(s, center, radius, a0, sweep, k, yaw, z0, z1=None, rise=(0.0, 0.
             yaw = follow_yaw(s, k, yaw, room)
         r = r0 + (r1 - r0) * da / sweep
         s.move([center[0] + r * np.cos(a), center[1] + r * np.sin(a), z0 + f * (z1 - z0)],
-               F.down_rotation(yaw), steps=steps_per)
+               down(s, yaw), steps=steps_per)
         s.yaw = yaw
         done = da
         if follow and yaw >= YAW_MID + room - 1e-6:
@@ -175,8 +184,7 @@ def wiring_start_yaw(path, y0):
     return best[1]
 
 
-def wrap_post_demo(s, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, z=TOP + 0.010, grasp_z=TOP + 0.010, steps_per=3,
-                   blend=0.5):
+def wrap_post_demo(s, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, z=0.010, grasp_z=0.010, steps_per=3, blend=0.5):
     """DLO-Lab's wiring-post motion: one grasp near the rope end beside the first post, held for the whole episode,
     leading that end along one low continuous S path through the posts (wiring_path) while the trailing rope follows.
     The wrist follows a blend of the path tangent and the rope trailing the grasp."""
@@ -186,19 +194,20 @@ def wrap_post_demo(s, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, z=TOP + 0.010, 
     k = int(round(g / seg))
     path, _ = wiring_path(s.env.task, p, k, rl, wrap_deg, hug)
     yaw = wiring_start_yaw(path, rope_yaw(p, k))
-    pick(s, p[k, :2], yaw, z=grasp_z, lift=z - TOP)
+    pick(s, p[k, :2], yaw, z=grasp_z, lift=z)
+    top, o = table_top(s), s.env.task.origin
     for i, xy in enumerate(path):
         yp = path_yaw(path, i, yaw)
         yr = follow_yaw(s, k, yaw, max_step=0.3)
         yr += np.pi * np.round((yp - yr) / np.pi)
         yaw = float(np.clip(yaw + np.clip(blend * yp + (1 - blend) * yr - yaw, -0.12, 0.12), YAW_MID - 2.8, YAW_MID + 2.8))
-        s.move([xy[0], xy[1], z], F.down_rotation(yaw), steps=steps_per)
+        s.move([xy[0], xy[1], top + z], down(s, yaw), steps=steps_per)
         s.yaw = yaw
     s.wait(5)
     s.gripper(1.0, 15)
     s.wait(5)
-    go(s, [s.pos[0], s.pos[1], TOP + HOVER], steps=16)
-    go(s, [-0.25, 0.0, TOP + 0.25], steps=16)
+    go(s, [s.pos[0], s.pos[1], top + HOVER], steps=16)
+    go(s, [o[0] - 0.25, o[1], top + 0.25], steps=16)
     s.wait(20)
 
 
@@ -226,14 +235,15 @@ def thread_ring_stroke(task, rope, stop=0.022, reach=0.075, margin=0.012, tip_go
 
 def settle_rotation(s, R, tol=0.03, max_steps=60):
     """Wait until the measured hand orientation reaches R (the wrist lags far behind on large turns)."""
+    a = s.arms[0]
     for _ in range(max_steps):
-        Rm = F.eef_pose_base(s.env.scene.measured_q())[:3, :3]
+        Rm = a.eef_world(a.measured_q())[:3, :3]
         if np.arccos(np.clip((np.trace(Rm.T @ R) - 1.0) / 2.0, -1.0, 1.0)) < tol:
             break
         s.wait(1)
 
 
-def thread_ring_demo(s, grasp_z=TOP + 0.008, carry_z=TOP + 0.016, **stroke):
+def thread_ring_demo(s, grasp_z=0.008, carry_z=0.016, **stroke):
     """Thread the rope through both rings with top-down grasps closing across the threading axis, a short way
     behind its end: push the end through a ring, regrasp it on the far side, and repeat."""
     task = s.env.task
@@ -241,24 +251,24 @@ def thread_ring_demo(s, grasp_z=TOP + 0.008, carry_z=TOP + 0.016, **stroke):
     yaw = (np.arctan2(u[1], u[0]) + np.pi / 2 + 0.4) % np.pi - 0.4
     s.wait(5)
     go(s, s.pos, yaw, steps=40)
-    settle_rotation(s, F.down_rotation(yaw))
+    settle_rotation(s, down(s, yaw))
     for _ in range(THREAD_MAX_STROKES):
         st = thread_ring_stroke(task, s.env.scene.positions("rope"), **stroke)
         if st is None:
             break
-        pick(s, st[0], yaw, z=grasp_z, lift=carry_z - TOP)
-        s.move([st[1][0], st[1][1], carry_z], steps=30)
+        pick(s, st[0], yaw, z=grasp_z, lift=carry_z)
+        s.move([st[1][0], st[1][1], table_top(s) + carry_z], steps=30)
         release(s, z=grasp_z, open_steps=20)
     s.wait(20)
 
 
-def place(s, pick_xy, yaw, place_xy, carry_z=TOP + 0.10):
-    pick(s, pick_xy, yaw, lift=carry_z - TOP)
-    s.move([place_xy[0], place_xy[1], carry_z], steps=20)
-    release(s, z=TOP + 0.02)
+def place(s, pick_xy, yaw, place_xy, carry_z=0.10):
+    pick(s, pick_xy, yaw, lift=carry_z)
+    s.move([place_xy[0], place_xy[1], table_top(s) + carry_z], steps=20)
+    release(s, z=0.02)
 
 
-def clear_of(points, i, other, gap=0.04, max_x=REACH_X):
+def clear_of(points, i, other, max_x, gap=0.04):
     """The vertex nearest i whose grasp keeps the fingers off the other rope and stays within top-down reach."""
     d = np.min(np.linalg.norm(points[:, None, :2] - other[None, :, :2], axis=2), axis=1)
     ok = np.nonzero((d >= gap) & (points[:, 0] <= max_x))[0]
@@ -281,11 +291,11 @@ def footprint_clearance(g, yaw, blockers, half_span=0.055, half_pad=0.012):
     return float(np.min(np.hypot(dx, dy)))
 
 
-def lift_grasp(points, other, near=None, max_x=REACH_X, need=0.02, skip=4, offsets=(0.0, 0.35, -0.35, 0.7, -0.7)):
+def lift_grasp(points, other, max_x, near=None, need=0.02, skip=4, offsets=(0.0, 0.35, -0.35, 0.7, -0.7)):
     """Vertex and jaw yaw of a top-down grasp whose open fingers clear the other rope and the rest of this rope, within
-    reach and not on top of the other rope: nearest vertex `near` if given, else the one nearest an end, so the rope
-    hangs as a single strand when lifted (jaws across the rope preferred). Falls back to the clearest grasp; None if no
-    vertex is within reach."""
+    reach (x at most ``max_x``) and not on top of the other rope: nearest vertex `near` if given, else the one nearest
+    an end, so the rope hangs as a single strand when lifted (jaws across the rope preferred). Falls back to the
+    clearest grasp; None if no vertex is within reach."""
     n = len(points)
     best, clearest = None, None
     for k in range(2, n - 2):
@@ -328,15 +338,17 @@ def lay_waypoints(task, name, hang, x0=-0.06, y_in=0.10, max_x=REACH_X, max_z=0.
     start, touch-down point, lay legs). Each leg descends as far as it runs, so the rope is laid out straight instead
     of piling up: along +x down the middle of the zone, then inwards once the reach runs out."""
     lo, hi = task.zone_red if name == "red_rope" else task.zone_blue
-    sgn = 1.0 if lo[1] > 0 else -1.0
+    o, top = task.origin, task.top
+    sgn = 1.0 if lo[1] > o[1] else -1.0
     y = (hi[1] if sgn > 0 else lo[1]) - sgn * y_in
-    z0 = TOP + hang + lift
-    run = min(max_x - x0, z0 - TOP - end_z)
+    x0, max_x = o[0] + x0, o[0] + max_x
+    z0 = top + hang + lift
+    run = min(max_x - x0, z0 - top - end_z)
     legs = [np.array([x0 + run, y, z0 - run])]
-    rest = z0 - run - TOP - end_z
+    rest = z0 - run - top - end_z
     if rest > 0.01:
-        legs.append(np.array([x0 + run, y - sgn * min(rest, max_turn), TOP + end_z]))
-    return np.array([x0, y, TOP + min(hang + 0.06, max_z)]), np.array([x0, y, z0]), legs
+        legs.append(np.array([x0 + run, y - sgn * min(rest, max_turn), top + end_z]))
+    return np.array([x0, y, top + min(hang + 0.06, max_z)]), np.array([x0, y, z0]), legs
 
 
 def separate_ropes_demo(s, fixups=2, margin=0.035, min_inside=0.95, drag_z=0.02):
@@ -344,6 +356,7 @@ def separate_ropes_demo(s, fixups=2, margin=0.035, min_inside=0.95, drag_z=0.02)
     carry it over its zone and lay it down along the zone; the rope lying on top more often goes first. Then drag any
     part left outside its zone back in along the table."""
     task, scene = s.env.task, s.env.scene
+    max_x, top = task.origin[0] + REACH_X, task.top
     s.wait(5)
     zones = {"red_rope": task.zone_red, "blue_rope": task.zone_blue}
     other = {"red_rope": "blue_rope", "blue_rope": "red_rope"}
@@ -351,7 +364,7 @@ def separate_ropes_demo(s, fixups=2, margin=0.035, min_inside=0.95, drag_z=0.02)
     seg = task.rope_len / (n - 1)
     for name in separate_plan(task, scene):
         p = scene.positions(name)
-        g = lift_grasp(p, scene.positions(other[name]))
+        g = lift_grasp(p, scene.positions(other[name]), max_x)
         if g is None:
             continue
         k, yaw = g
@@ -373,24 +386,24 @@ def separate_ropes_demo(s, fixups=2, margin=0.035, min_inside=0.95, drag_z=0.02)
             if np.mean(out <= 0.0) >= min_inside:
                 break
             j = int(np.argmax(out))
-            g = lift_grasp(p, scene.positions(other[name]), near=int(np.clip(j, 3, n - 4)))
+            g = lift_grasp(p, scene.positions(other[name]), max_x, near=int(np.clip(j, 3, n - 4)))
             if g is None:
                 break
             i, yaw = g
             shift = np.clip(p[j, :2], lo + margin, hi - margin) - p[j, :2]
-            to = np.minimum(p[i, :2] + shift, [REACH_X, 1.0])
+            to = np.minimum(p[i, :2] + shift, [max_x, np.inf])
             pick(s, p[i, :2], yaw, lift=drag_z)
-            go(s, [to[0], to[1], TOP + drag_z], steps=int(20 + 300 * np.linalg.norm(shift)))
+            go(s, [to[0], to[1], top + drag_z], steps=int(20 + 300 * np.linalg.norm(shift)))
             release(s)
-    s.move([s.pos[0], s.pos[1], TOP + 0.15], steps=8)
+    s.move([s.pos[0], s.pos[1], top + 0.15], steps=8)
     s.wait(15)
 
 
-def coil_rope_demo(s, radius=0.06, revs=4.0, z=TOP + 0.02, open_frac=0.4, room=2.8, follow=True):
+def coil_rope_demo(s, radius=0.06, revs=4.0, z=0.02, open_frac=0.4, room=2.8, follow=True):
     """Drag the rope end around the circle centre; the trailing rope follows it inwards into a coil. The wrist keeps
     the fingers across the rope and the end is regrasped whenever the wrist runs out of range."""
     task = s.env.task
-    c = task.target_xy
+    c, top = task.target_xy, table_top(s)
     s.wait(5)
     p = s.env.scene.positions("rope")
     k = 1 if np.linalg.norm(p[0, :2] - c) <= np.linalg.norm(p[-1, :2] - c) else len(p) - 2
@@ -398,14 +411,14 @@ def coil_rope_demo(s, radius=0.06, revs=4.0, z=TOP + 0.02, open_frac=0.4, room=2
     while done < total - 0.2:
         p = s.env.scene.positions("rope")
         yaw = wrist_low(rope_yaw(p, k), room)
-        pick(s, p[k, :2], yaw, lift=z - TOP, open_frac=open_frac)
+        pick(s, p[k, :2], yaw, lift=z, open_frac=open_frac)
         a0 = np.arctan2(p[k, 1] - c[1], p[k, 0] - c[0])
-        go(s, [c[0] + radius * np.cos(a0), c[1] + radius * np.sin(a0), z], steps=4)
-        done += drag_around(s, c, radius, a0, total - done, k, yaw, z, room=room, follow=follow)
+        go(s, [c[0] + radius * np.cos(a0), c[1] + radius * np.sin(a0), top + z], steps=4)
+        done += drag_around(s, c, radius, a0, total - done, k, yaw, top + z, room=room, follow=follow)
         s.wait(2)
         s.gripper(open_frac, 6)
-        go(s, [s.pos[0], s.pos[1], TOP + 0.05], steps=4)
-    go(s, [s.pos[0], s.pos[1], TOP + HOVER], steps=8)
+        go(s, [s.pos[0], s.pos[1], top + 0.05], steps=4)
+    go(s, [s.pos[0], s.pos[1], top + HOVER], steps=8)
     s.wait(20)
 
 

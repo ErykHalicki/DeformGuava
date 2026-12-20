@@ -1,159 +1,77 @@
-"""Franka Panda kinematics shared by the Genesis scene and the scripted demos.
+"""Franka Panda: the ``ArmModel`` of the Panda with its parallel gripper.
 
-The world layout copies guava's robosuite tasks: table top at z=0.8, robot base
-(``fixed_mount0_base``) at (-0.56, 0, 0.922), facing +x. The end-effector frame is
-pybullet's ``panda_grasptarget`` (hand + 0.1034 m) with robosuite's
-``gripper0_right_eef`` axis convention, so guava's ``IKPoseSolver`` and
-``RobotArm`` work unchanged.
+The kinematics and the Genesis model are Genesis's ``panda_bullet`` URDF. The TCP is the grasp point between the
+fingertips, 0.1034 m along the hand's z axis (pybullet's ``panda_grasptarget``), with the hand's axes; the
+end-effector frame is that point with robosuite's ``gripper0_right_eef`` axes (a -90 deg yaw from the hand), so
+guava's ``IKPoseSolver`` and ``RobotArm`` work unchanged.
 """
 from __future__ import annotations
 
+import hashlib
+import importlib.util
+import re
+from pathlib import Path
+
 import numpy as np
 
-BASE_POS = np.array([-0.56, 0.0, 0.922])
-TABLE_TOP_Z = 0.8
-TABLE_HALF = (0.4, 0.4, 0.025)
-FINGER_MAX = 0.04
-HAND_TO_TCP = 0.1034
-FLANGE = 0.107
+from .arm_model import ArmModel
+from .camera import mounted
+from .geometry import FINGER_GAP, MESH_CACHE, write_once
+from .kinematics import transform
 
-HOME_JOINTS = np.array([0.0, -np.pi / 36, 0.0, -np.pi / 2 - np.pi / 3, 0.0, np.pi - 0.49, np.pi / 4])
-JOINT_LOWER = np.array([-2.9671, -1.8326, -2.9671, -3.1416, -2.9671, -0.0873, -2.9671])
-JOINT_UPPER = np.array([2.9671, 1.8326, 2.9671, 0.0, 2.9671, 3.8223, 2.9671])
-
-_DH = [
-    (0.0, 0.333, 0.0),
-    (0.0, 0.0, -np.pi / 2),
-    (0.0, 0.316, np.pi / 2),
-    (0.0825, 0.0, np.pi / 2),
-    (-0.0825, 0.384, -np.pi / 2),
-    (0.0, 0.0, np.pi / 2),
-    (0.088, 0.0, np.pi / 2),
-]
-
-# Rotation from the Panda hand frame to robosuite's eef frame (a -90 deg yaw), fixed by matching
-# robosuite's eef quaternion at its home pose.
-R_HAND_TO_EEF = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+PANDA_URDF = Path(importlib.util.find_spec("genesis").submodule_search_locations[0]) / "assets" / "urdf" / \
+    "panda_bullet" / "panda.urdf"
 
 
-def _dh(a, d, alpha, theta):
-    ca, sa, ct, st = np.cos(alpha), np.sin(alpha), np.cos(theta), np.sin(theta)
-    return np.array([
-        [ct, -st, 0.0, a],
-        [st * ca, ct * ca, -sa, -d * sa],
-        [st * sa, ct * sa, ca, d * ca],
-        [0.0, 0.0, 0.0, 1.0],
-    ])
+def panda_urdf_real_fingers() -> str:
+    """The Panda URDF with the fingers' placeholder inertia (0.1 kg m^2) replaced by the real values.
+
+    The IPC soft-constraint coupling feeds back torques proportional to the link inertia, which the placeholder
+    inflates ~4000x and makes the arm explode. The finger collision meshes are also moved FINGER_GAP apart so they
+    do not intersect in the closed neutral pose, which libuipc refuses when rigid-rigid contact is on.
+    """
+    text = PANDA_URDF.read_text().replace("package://meshes/", f"{PANDA_URDF.parent}/meshes/")
+    finger = ('<mass value="0.015"/>\n       <inertia ixx="2.375e-6" ixy="0" ixz="0" iyy="2.375e-6" iyz="0" '
+              'izz="7.5e-7"/>')
+
+    def patch(m):
+        link = re.sub(r'<mass value="0.1"/>\s*<inertia [^>]*/>', finger, m.group(0))
+        side = 1.0 if m.group(1) == "left" else -1.0
+        rot = "0 0 0" if side > 0 else "0 0 3.14159265359"
+        return re.sub(r'(<collision>\s*)(<origin [^>]*/>\s*)?',
+                      lambda c: f'{c.group(1)}<origin rpy="{rot}" xyz="0 {side * FINGER_GAP:.5f} 0"/>\n      ', link)
+
+    text = re.sub(r'<link name="panda_(left|right)finger">.*?</link>', patch, text, flags=re.S)
+    path = MESH_CACHE / f"panda_ipc_{hashlib.sha1(text.encode()).hexdigest()[:12]}.urdf"
+    write_once(path, lambda p: p.write_text(text))
+    return str(path)
 
 
-def _rotz(t):
-    c, s = np.cos(t), np.sin(t)
-    T = np.eye(4)
-    T[:2, :2] = [[c, -s], [s, c]]
-    return T
+def _morph(settings, pos, quat):
+    import genesis as gs
+
+    file = settings.robot_urdf or (str(PANDA_URDF) if settings.ipc is None else panda_urdf_real_fingers())
+    return gs.morphs.URDF(file=file, pos=tuple(pos), quat=tuple(quat), fixed=True,
+                          links_to_keep=["panda_grasptarget", "panda_hand"])
 
 
-def hand_pose_base(q: np.ndarray) -> np.ndarray:
-    """4x4 pose of the Panda hand frame in the robot base frame."""
-    T = np.eye(4)
-    for (a, d, alpha), th in zip(_DH, q[:7]):
-        T = T @ _dh(a, d, alpha, th)
-    F = np.eye(4)
-    F[2, 3] = FLANGE
-    return T @ F @ _rotz(-np.pi / 4)
-
-
-def tcp_pose_base(q: np.ndarray) -> np.ndarray:
-    """Panda grasp target (between the fingertips) with the hand's axes, base frame."""
-    T = hand_pose_base(q)
-    O = np.eye(4)
-    O[2, 3] = HAND_TO_TCP
-    return T @ O
-
-
-def eef_pose_base(q: np.ndarray) -> np.ndarray:
-    """Grasp target with robosuite's eef axes, base frame."""
-    T = tcp_pose_base(q)
-    T[:3, :3] = T[:3, :3] @ R_HAND_TO_EEF
-    return T
-
-
-def base_to_world() -> np.ndarray:
-    T = np.eye(4)
-    T[:3, 3] = BASE_POS
-    return T
-
-
-def mat_to_wxyz(R: np.ndarray) -> np.ndarray:
-    m = R
-    tr = m[0, 0] + m[1, 1] + m[2, 2]
-    if tr > 0:
-        s = np.sqrt(tr + 1.0) * 2
-        q = [0.25 * s, (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s]
-    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
-        s = np.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2
-        q = [(m[2, 1] - m[1, 2]) / s, 0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s]
-    elif m[1, 1] > m[2, 2]:
-        s = np.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2
-        q = [(m[0, 2] - m[2, 0]) / s, (m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s]
-    else:
-        s = np.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
-        q = [(m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s]
-    q = np.array(q)
-    return q / np.linalg.norm(q) * (1 if q[0] >= 0 else -1)
-
-
-def wxyz_to_mat(q: np.ndarray) -> np.ndarray:
-    w, x, y, z = q / np.linalg.norm(q)
-    return np.array([
-        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
-    ])
-
-
-def _rot_err(R_target, R):
-    E = R_target @ R.T
-    angle = np.arccos(np.clip((np.trace(E) - 1) / 2, -1.0, 1.0))
-    if angle < 1e-9:
-        return np.zeros(3)
-    axis = np.array([E[2, 1] - E[1, 2], E[0, 2] - E[2, 0], E[1, 0] - E[0, 1]]) / (2 * np.sin(angle))
-    return axis * angle
-
-
-def ik(pos_base: np.ndarray, R_base: np.ndarray | None, q0: np.ndarray, iters: int = 200,
-       rest: np.ndarray | None = None, tol: float = 1e-4) -> np.ndarray:
-    """Damped least squares IK for the eef frame (base coordinates)."""
-    q = np.array(q0[:7], dtype=np.float64)
-    rest = HOME_JOINTS if rest is None else rest
-    for _ in range(iters):
-        T = eef_pose_base(q)
-        e_p = pos_base - T[:3, 3]
-        e_r = _rot_err(R_base, T[:3, :3]) if R_base is not None else np.zeros(3)
-        err = np.concatenate([e_p, e_r if R_base is not None else []])
-        if np.linalg.norm(e_p) < tol and (R_base is None or np.linalg.norm(e_r) < 1e-3):
-            break
-        J = np.zeros((len(err), 7))
-        h = 1e-6
-        for j in range(7):
-            dq = q.copy()
-            dq[j] += h
-            Tj = eef_pose_base(dq)
-            J[:3, j] = (Tj[:3, 3] - T[:3, 3]) / h
-            if R_base is not None:
-                J[3:, j] = _rot_err(Tj[:3, :3], T[:3, :3]) / h
-        lam = 1e-3
-        JJt = J @ J.T + lam * np.eye(len(err))
-        dq = J.T @ np.linalg.solve(JJt, err)
-        null = np.eye(7) - J.T @ np.linalg.solve(JJt, J)
-        dq += 0.05 * null @ (rest - q)
-        n = np.linalg.norm(dq)
-        if n > 0.2:
-            dq *= 0.2 / n
-        q = np.clip(q + dq, JOINT_LOWER, JOINT_UPPER)
-    return q
-
-
-def down_rotation(yaw: float = 0.0) -> np.ndarray:
-    """eef rotation (base frame) for a top-down grasp, matching guava's align_down quaternion."""
-    return wxyz_to_mat(np.array([0.0, np.cos(yaw / 2), np.sin(yaw / 2), 0.0]))
+FRANKA_ARM = ArmModel(
+    name="franka",
+    urdf=PANDA_URDF,
+    base_link="panda_link0",
+    hand_link="panda_hand",
+    tcp_link="panda_grasptarget",
+    finger_links=("panda_leftfinger", "panda_rightfinger"),
+    finger_max=0.04,
+    hand_to_tcp=transform(translation=(0.0, 0.0, 0.1034)),
+    tcp_to_eef=np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
+    down=np.diag([1.0, -1.0, -1.0]),
+    home=np.array([0.0, -np.pi / 36, 0.0, -np.pi / 2 - np.pi / 3, 0.0, np.pi - 0.49, np.pi / 4]),
+    kp=np.array([4500, 4500, 3500, 3500, 2000, 2000, 2000, 200, 200], dtype=float),
+    kv=np.array([450, 450, 350, 350, 200, 200, 200, 20, 20], dtype=float),
+    force=np.array([87, 87, 87, 87, 12, 12, 12, 30, 30], dtype=float),
+    morph=_morph,
+    wrist_cameras={"wrist": mounted("panda_hand", eye=(0.075, 0.0, 0.045), target=(0.0, 0.0, 0.145),
+                                    up=(1.0, 0.0, 0.0), fovy=62.0, size=(640, 480))},
+    ipc_finger_gains=(2000.0, 60.0, 70.0),
+)

@@ -55,6 +55,9 @@ def main():
     ap.add_argument("--height", type=int, default=480)
     ap.add_argument("--fps", type=int, default=20)
     ap.add_argument("--no-video", action="store_true")
+    ap.add_argument("--backdrop", default="auto",
+                    help="auto (the first seed's HDRI),"
+                         " the start of an HDRI file name (MR_INT-004), a .hdr path, or none")
     ap.add_argument("--out", default="outputs/demos/batch")
     ap.add_argument("--cpu", action="store_true", help="Genesis CPU backend (for logic tests)")
     a = ap.parse_args()
@@ -66,7 +69,7 @@ def main():
     mem = GpuMemSampler()
     t = time.time()
     core = BatchCore(a.task, seeds[:a.batch], cameras=[a.camera], cam_size=(a.width, a.height),
-                     render=not a.no_video, layout_seeds=seeds)
+                     render=not a.no_video, layout_seeds=seeds, backdrop=a.backdrop)
     build_s = time.time() - t
     t = time.time()
     results = core.run([demo_job(a.task, s, out, a.camera, a.fps, not a.no_video) for s in seeds])

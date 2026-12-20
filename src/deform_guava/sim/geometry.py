@@ -93,10 +93,12 @@ def strip_mesh(points_xy, z, width, height):
 def cached_obj(mesh: trimesh.Trimesh, tag: str) -> str:
     """Write the mesh to a content-addressed .obj file and return its path."""
     MESH_CACHE.mkdir(parents=True, exist_ok=True)
+    uv = getattr(mesh.visual, "uv", None)
     h = hashlib.sha1(np.ascontiguousarray(mesh.vertices, np.float64).tobytes()
-                     + np.ascontiguousarray(mesh.faces, np.int64).tobytes()).hexdigest()[:16]
+                     + np.ascontiguousarray(mesh.faces, np.int64).tobytes()
+                     + (b"" if uv is None else np.ascontiguousarray(uv, np.float64).tobytes())).hexdigest()[:16]
     path = MESH_CACHE / f"{tag}_{h}.obj"
-    write_once(path, mesh.export)
+    write_once(path, lambda tmp: mesh.export(tmp, write_texture=False))
     return str(path)
 
 
@@ -120,34 +122,4 @@ def container_mjcf(tag: str, radius: float, height: float, wall: float, floor: f
     MESH_CACHE.mkdir(parents=True, exist_ok=True)
     path = MESH_CACHE / f"{tag}_{hashlib.sha1(xml.encode()).hexdigest()[:16]}.xml"
     write_once(path, lambda p: p.write_text(xml))
-    return str(path)
-
-
-def panda_urdf_real_fingers() -> str:
-    """Genesis's panda_bullet URDF with the fingers' placeholder inertia (0.1 kg m^2) replaced by the real values.
-
-    The IPC soft-constraint coupling feeds back torques proportional to the link inertia, which the placeholder
-    inflates ~4000x and makes the arm explode. The finger collision meshes are also moved FINGER_GAP apart so they
-    do not intersect in the closed neutral pose, which libuipc refuses when rigid-rigid contact is on.
-    """
-    import re
-
-    from genesis.utils.misc import get_assets_dir
-
-    src = Path(get_assets_dir()) / "urdf" / "panda_bullet" / "panda.urdf"
-    text = src.read_text().replace("package://meshes/", f"{src.parent}/meshes/")
-    finger = ('<mass value="0.015"/>\n       <inertia ixx="2.375e-6" ixy="0" ixz="0" iyy="2.375e-6" iyz="0" '
-              'izz="7.5e-7"/>')
-
-    def patch(m):
-        link = re.sub(r'<mass value="0.1"/>\s*<inertia [^>]*/>', finger, m.group(0))
-        side = 1.0 if m.group(1) == "left" else -1.0
-        rot = "0 0 0" if side > 0 else "0 0 3.14159265359"
-        return re.sub(r'(<collision>\s*)(<origin [^>]*/>\s*)?',
-                      lambda c: f'{c.group(1)}<origin rpy="{rot}" xyz="0 {side * FINGER_GAP:.5f} 0"/>\n      ', link)
-
-    text = re.sub(r'<link name="panda_(left|right)finger">.*?</link>', patch, text, flags=re.S)
-    MESH_CACHE.mkdir(parents=True, exist_ok=True)
-    path = MESH_CACHE / f"panda_ipc_{hashlib.sha1(text.encode()).hexdigest()[:12]}.urdf"
-    write_once(path, lambda p: p.write_text(text))
     return str(path)

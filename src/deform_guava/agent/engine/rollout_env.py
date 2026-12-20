@@ -169,8 +169,9 @@ class RolloutEngine:
 
         cam = self.cfg.sim.camera
         if env is None:
-            env = make_genesis_env(self.cfg.sim.task, cfg=self.cfg.sim, camera_width=cam.width,
-                                   camera_height=cam.height, video_size=cam.video_size)
+            env = make_genesis_env(self.cfg.sim.task, rig=RobotArm.RIG, cfg=self.cfg.sim, camera_width=cam.width,
+                                   camera_height=cam.height, video_size=cam.video_size,
+                                   backdrop=self.cfg.sim.backdrop)
         else:
             env.cfg = self.cfg.sim
         env.set_camera(cam)

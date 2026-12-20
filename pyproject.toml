@@ -7,11 +7,11 @@ name = "deform-guava"
 version = "0.1.0"
 description = "Deformable and rigid manipulation tasks on Genesis, driven by guava's tool-calling VLM harness, with evaluation and student fine-tuning on teacher rollouts."
 requires-python = ">=3.12,<3.13"
-dependencies = ["numpy>=1.26", "Pillow", "requests", "pyyaml", "tyro>=0.8.5"]
+dependencies = ["numpy>=1.26", "scipy", "Pillow", "requests", "pyyaml", "tyro>=0.8.5"]
 
 [dependency-groups]
 sim = [
-    "genesis-world", "torch==2.14.1", "scipy", "trimesh>=5.0.0", "imageio[ffmpeg]", "pybullet>=3.2.7",
+    "genesis-world", "torch==2.14.1", "trimesh>=5.0.0", "huggingface-hub", "imageio[ffmpeg]", "pybullet>=3.2.7",
     "viser>=0.2.0", "openai>=2.33.0", "pyopengl>=3.1.7", "fastapi", "uvicorn[standard]", "httpx",
 ]
 ipc = ["pyuipc==0.0.30"]
@@ -43,4 +43,4 @@ where = ["src"]
 include = ["deform_guava*"]
 
 [tool.setuptools.package-data]
-"deform_guava.sim" = ["assets/**/*.obj", "assets/**/*.md"]
+"deform_guava.sim" = ["assets/**/*"]

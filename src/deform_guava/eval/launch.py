@@ -8,6 +8,7 @@ Layout (YAML):
     mode: auto                               # lockstep | free | exact; auto = lockstep when VLM and SAM3 swap a GPU
     eval: {max_actions: 30, max_decisions: 30, record_video: true, camera: frontview, size: 512, settle: 20,
            video_size: 256, video_fps: 5,   # size: model camera; video_size: separate video camera (omit = reuse it)
+           backdrop: auto,                   # HDRI behind the scene: auto = one per seed, a name pins it, none = plain room
            oracle: false}                    # oracle: scripted tool calls from deform_guava.demos.oracle
     sim:                                     # one batched sim process per entry (device: cpu for logic tests)
       - {device: 0, n_envs: 6, pool_procs: 1}         # pool_procs: eval.run processes for tasks that cannot batch
@@ -212,6 +213,7 @@ def main():
     common = ["--mode", mode, "--vlm-url", vlm_url, "--sam3-url", sam3_url, "--model", vlm.get("model", DEFAULT_MODEL),
               "--max-actions", str(ev.get("max_actions", 30)), "--max-decisions", str(ev.get("max_decisions", 30)),
               "--camera", ev.get("camera", "frontview"), "--size", str(ev.get("size", 512)),
+              "--backdrop", ev.get("backdrop", "auto") or "none",
               "--settle", str(ev.get("settle", 20)), "--video-fps", str(ev.get("video_fps", 20)),
               "--output-dir", str(out)] + (["--record-video"] if ev.get("record_video", True) else []) + \
         (["--oracle"] if ev.get("oracle") else []) + \

@@ -7,7 +7,9 @@ from deform_guava.sim.env import GenesisRoboEnv
 
 
 class RobotArm:
-    """High-level robot arm control: move, grasp, release, rotate."""
+    """High-level robot arm control: move, grasp, release, rotate. Drives the single arm of ``RIG``."""
+
+    RIG = "franka"
 
     def __init__(self, env: GenesisRoboEnv, ik_solver, cfg: RobotConfig):
         self.env = env

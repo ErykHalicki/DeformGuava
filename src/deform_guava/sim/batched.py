@@ -27,10 +27,12 @@ import torch
 
 import genesis as gs
 
-from . import franka as F
-from .camera import ROBOSUITE_CAMERAS
-from .env import GenesisRoboEnv
-from .scene import GenesisScene, Handles, ensure_init, to_np
+from .backdrop import choose as choose_backdrop
+from .camera import camera_sizes, genesis_camera
+from .env import GenesisRoboEnv, task_cameras
+from .kinematics import mat_to_wxyz, transform, wxyz_to_mat
+from .rig import RIGS
+from .scene import Arm, GenesisScene, Handles, ensure_init, to_np
 from .tasks import TASKS
 from .tasks.base import Task
 
@@ -140,7 +142,7 @@ class EnvLink(_Wrapped):
 
 
 class _ArmProxy(_Wrapped):
-    """The Franka of env i for ``GenesisScene``'s control code: control calls are recorded and sent batched with the
+    """The arm of env i for ``GenesisScene``'s control code: control calls are recorded and sent batched with the
     other envs' at the next step; measured q is the per-step cache."""
 
     def __init__(self, core, i, view):
@@ -149,13 +151,14 @@ class _ArmProxy(_Wrapped):
 
     @property
     def _real(self):
-        return self._core.scene.franka
+        return self._core.scene.arms[0].entity
 
     def control_dofs_position(self, position, dofs_idx_local=None):
         v = np.asarray(position, dtype=np.float64).reshape(-1).copy()
+        n = self._view.arms[0].n
         if dofs_idx_local is None:
-            self._view.arm_cmd, self._view.finger_cmd = v[:7], ("pos", v[7:9])
-        elif len(dofs_idx_local) == 7:
+            self._view.arm_cmd, self._view.finger_cmd = v[:n], ("pos", v[n:])
+        elif len(dofs_idx_local) == n:
             self._view.arm_cmd = v
         else:
             self._view.finger_cmd = ("pos", v)
@@ -177,7 +180,7 @@ class _ArmProxy(_Wrapped):
         core, i = self._core, self._i
 
         def run():
-            core.scene.franka.set_qpos(_batched(qpos), qs_idx_local, envs_idx=[i], **k)
+            core.scene.arms[0].entity.set_qpos(_batched(qpos), qs_idx_local, envs_idx=[i], **k)
             core.refresh_q(i)
         core.call(run)
 
@@ -237,60 +240,57 @@ class _RigidProxy:
 
 
 class SceneView(GenesisScene):
-    """``GenesisScene`` of env i in a batched scene (the finger state machine and the robot helpers are inherited)."""
+    """``GenesisScene`` of env i in a batched scene, on a single-arm rig (the finger state machine and the robot
+    helpers are inherited)."""
 
     def __init__(self, core: "BatchCore", i: int, settings, records):
         self._core, self.i = core, i
         self.settings = settings
+        self.rig = core.rig
+        self.arms = [Arm(self, core.rig.arms[0])]
         self.cam_poses = core.cam_poses
         self.cam_size = core.cam_size
         self.handles = Handles()
-        self.grasp_handler = None
         self.gs = _GsProxy(core, i, records)
-        self.motors = np.arange(7)
-        self.fingers = np.arange(7, 9)
-        self.q = np.zeros(9)
         self.sim_time = 0.0
-        self.finger_mode = "position"
-        self.finger_closing = False
-        self.finger_v = 0.0
-        self.finger_hold: float | None = None
-        self.arm_cmd = np.zeros(7)
-        self.finger_cmd = ("pos", np.full(2, F.FINGER_MAX))
-        self.hold = (np.zeros(7), F.FINGER_MAX)
+        arm = self.arms[0]
+        self.arm_cmd = np.zeros(arm.n)
+        self.finger_cmd = ("pos", np.full(2, arm.model.finger_max))
+        self.hold = (np.zeros(arm.n), arm.model.finger_max)
 
     def _attach(self):
         core, i = self._core, self.i
-        self.franka = _ArmProxy(core, i, self)
-        self.hand = EnvLink(core, i, core.scene.hand)
-        self.tcp_link = EnvLink(core, i, core.scene.tcp_link)
-        self.left_finger = EnvLink(core, i, core.scene.left_finger)
-        self.right_finger = EnvLink(core, i, core.scene.right_finger)
+        arm, real = self.arms[0], core.scene.arms[0]
+        arm.entity = _ArmProxy(core, i, self)
+        arm.hand = EnvLink(core, i, real.hand)
+        arm.tcp_link = None if real.tcp_link is None else EnvLink(core, i, real.tcp_link)
+        arm.left_finger = EnvLink(core, i, real.left_finger)
+        arm.right_finger = EnvLink(core, i, real.right_finger)
         self.table = EnvLink(core, i, core.scene.table)
         self.cameras = core.cameras[i]
-        q = core.q_cache[i]
-        self.q = q.copy()
-        self.arm_cmd, self.finger_cmd = q[:7].copy(), ("pos", q[7:9].copy())
-        self.hold = (q[:7].copy(), float(q[7]))
+        q, n = core.q_cache[i], arm.n
+        arm.q = q.copy()
+        self.arm_cmd, self.finger_cmd = q[:n].copy(), ("pos", q[n:].copy())
+        self.hold = (q[:n].copy(), float(q[n]))
 
     def build(self):
         raise RuntimeError("a SceneView is built by its BatchCore")
 
+    def camera_link(self, cam):
+        return EnvLink(self._core, self.i, self._core.scene.camera_link(cam))
+
     def pre_step(self, q_target, finger_target) -> bool:
-        dt = self.CONTROL_DT
-        q_target = np.clip(np.asarray(q_target[:7], dtype=np.float64), F.JOINT_LOWER, F.JOINT_UPPER)
-        finger_target = float(np.clip(finger_target, 0.0, F.FINGER_MAX))
-        self.q[:7] += np.clip(q_target - self.q[:7], -self.JOINT_SPEED * dt, self.JOINT_SPEED * dt)
-        self.franka.control_dofs_position(self.q[:7], self.motors)
-        closing = self._fingers(finger_target, dt)
-        if hasattr(self.grasp_handler, "before_step"):
-            self.grasp_handler.before_step(self, closing)
+        arm = self.arms[0]
+        closing = arm.command(q_target, finger_target, self.CONTROL_DT)
+        if hasattr(arm.grasp_handler, "before_step"):
+            arm.grasp_handler.before_step(arm, closing)
         return closing
 
     def post_step(self, closing: bool):
         self.sim_time += self.CONTROL_DT
-        if self.grasp_handler is not None:
-            self.grasp_handler(self, closing)
+        arm = self.arms[0]
+        if arm.grasp_handler is not None:
+            arm.grasp_handler(arm, closing)
 
     def control_step(self, q_target, finger_target):
         self._core.submit(self.i, (np.array(q_target, dtype=np.float64), float(finger_target)))
@@ -310,8 +310,8 @@ class EnvView(GenesisRoboEnv):
     def reset(self, seed: int | None = None) -> dict:
         init = self._core.prepare(self.i, seed)
         self.task, self.scene = self._core.tasks[self.i], self._core.views[self.i]
-        self._gripper_fraction = init.finger / F.FINGER_MAX
-        self._current_joints = np.array(init.q7, dtype=np.float64)
+        self._gripper_fraction = init.finger / self.scene.arms[0].model.finger_max
+        self._current_joints = np.array(init.q, dtype=np.float64)
         for _ in range(5):
             self.step(self.build_action(self._current_joints))
         self._sim_steps = 0
@@ -330,10 +330,7 @@ class _Slot:
 
 def _rigid_pose(morph):
     q = morph.quat if morph.quat is not None else (1.0, 0.0, 0.0, 0.0)
-    T = np.eye(4)
-    T[:3, :3] = F.wxyz_to_mat(np.asarray(q, dtype=np.float64))
-    T[:3, 3] = np.asarray(morph.pos, dtype=np.float64)
-    return T
+    return transform(wxyz_to_mat(np.asarray(q, dtype=np.float64)), np.asarray(morph.pos, dtype=np.float64))
 
 
 def _morph_key(rec):
@@ -359,10 +356,12 @@ class BatchCore:
     """One Genesis scene with ``n_envs`` envs of one task; see the module docstring."""
 
     def __init__(self, task_name: str, seeds, cameras=None, cam_size=(640, 480), render=True,
-                 pause_while_thinking=False, layout_seeds=None, lockstep=False, video_size: int | None = None):
+                 pause_while_thinking=False, layout_seeds=None, lockstep=False, video_size: int | None = None,
+                 backdrop: str | None = "auto"):
         self.task_name, self.task_cls = task_name, TASKS[task_name]
         self.B = len(seeds)
         self.cam_size, self.render, self.video_size = tuple(cam_size), render, video_size
+        self.backdrop = choose_backdrop(backdrop, seeds[0]) if render else None
         self.pause_while_thinking = pause_while_thinking
         self.lockstep = lockstep
         self.decision_rounds: list[int] = []
@@ -370,9 +369,10 @@ class BatchCore:
         self.settings = probe.sim_settings()
         if self.settings.ipc is not None:
             raise NotBatchable(f"{task_name} uses the IPC coupler (pyuipc); run it with the per-process pool")
-        poses = dict(ROBOSUITE_CAMERAS)
-        if probe.video_camera is not None:
-            poses["taskview"] = probe.video_camera
+        self.rig = RIGS[probe.rig]
+        if len(self.rig.arms) != 1:
+            raise NotBatchable(f"{task_name} runs on the {self.rig.name} rig, which has more than one arm")
+        poses = task_cameras(probe)
         names = list(poses) if cameras is None else list(cameras)
         self.cam_poses = {n: poses[n] for n in names} if render else {}
         ensure_init(self.settings.precision)
@@ -472,7 +472,8 @@ class BatchCore:
         orig = gs.options.VisOptions
         gs.options.VisOptions = lambda **kw: orig(**kw, split_envs=True)
         try:
-            scene = GenesisScene(self.settings, {}, self.cam_size, False)
+            scene = GenesisScene(self.settings, self.rig, {}, self.cam_size, False, backdrop=self.backdrop,
+                                 wooden=self.render)
         finally:
             gs.options.VisOptions = orig
         self.scene = scene
@@ -490,31 +491,21 @@ class BatchCore:
             else:
                 kwargs["morph"] = morph
             self.entities.append(scene.gs.add_entity(*args, **kwargs))
-        sizes = {name: self.cam_size for name in self.cam_poses}
-        if self.video_size is not None:
-            sizes.update({f"{name}/video": (self.video_size, self.video_size) for name in self.cam_poses})
         for i in range(self.B):
-            for key, res in sizes.items():
-                p = self.cam_poses[key.split("/")[0]]
-                self.cameras[i][key] = scene.gs.add_camera(res=res, pos=tuple(p.pos), lookat=tuple(p.lookat()),
-                                                           up=tuple(p.up()), fov=p.fovy, GUI=False, env_idx=i)
+            for key, res in camera_sizes(self.cam_poses, self.cam_size, self.video_size).items():
+                self.cameras[i][key] = scene.gs.add_camera(**genesis_camera(self.cam_poses[key.split("/")[0]], res),
+                                                           env_idx=i)
         scene.gs.build(n_envs=self.B)
-        scene.motors, scene.fingers = np.arange(7), np.arange(7, 9)
-        scene.franka.set_dofs_kp(scene.KP)
-        scene.franka.set_dofs_kv(scene.KV)
-        scene.franka.set_dofs_force_range(-scene.FORCE, scene.FORCE)
-        scene.hand = scene.franka.get_link("panda_hand")
-        scene.tcp_link = scene.franka.get_link("panda_grasptarget")
-        scene.left_finger = scene.franka.get_link("panda_leftfinger")
-        scene.right_finger = scene.franka.get_link("panda_rightfinger")
+        for cams in self.cameras:
+            scene.attach_cameras(cams, self.cam_poses)
+        scene.add_backdrop()
+        scene.bind_arms()
         self.template_poses = {}
         for k, rec in enumerate(self.records_template):
             ent = self.entities[k]
             if rec.kind == "entity" and hasattr(ent, "base_link"):
-                T = np.eye(4)
-                T[:3, :3] = F.wxyz_to_mat(to_np(ent.get_quat(envs_idx=[0]))[0])
-                T[:3, 3] = to_np(ent.get_pos(envs_idx=[0]))[0]
-                self.template_poses[k] = T
+                self.template_poses[k] = transform(wxyz_to_mat(to_np(ent.get_quat(envs_idx=[0]))[0]),
+                                                   to_np(ent.get_pos(envs_idx=[0]))[0])
             elif rec.kind == "entity":
                 self.template_poses[k] = to_np(ent.get_particles_pos(envs_idx=[0]))[0]
         self.refresh_q()
@@ -535,7 +526,7 @@ class BatchCore:
             if hasattr(ent, "base_link"):
                 T = Tm @ self.template_poses[k]
                 ent.set_pos(T[:3, 3][None], envs_idx=[i], zero_velocity=True)
-                ent.set_quat(F.mat_to_wxyz(T[:3, :3])[None], envs_idx=[i], zero_velocity=True)
+                ent.set_quat(mat_to_wxyz(T[:3, :3])[None], envs_idx=[i], zero_velocity=True)
             else:
                 p0 = self.template_poses[k]
                 p = p0 @ Tm[:3, :3].T + Tm[:3, 3]
@@ -543,7 +534,7 @@ class BatchCore:
                 ent.set_particles_vel(np.zeros_like(p)[None], envs_idx=[i])
 
     def refresh_q(self, i=None):
-        f = self.scene.franka
+        f = self.scene.arms[0].entity
         if i is None:
             self.q_cache = to_np(f.get_dofs_position()).reshape(self.B, -1).astype(np.float64)
             self.dq_cache = to_np(f.get_dofs_velocity()).reshape(self.B, -1).astype(np.float64)
@@ -576,12 +567,13 @@ class BatchCore:
             self._lay_out(i)
         self.fresh[i] = None
         view, task, rng = self.views[i], self.tasks[i], self.rngs[i]
-        view.sim_time, view.finger_hold, view.grasp_handler = 0.0, None, None
+        arm = view.arms[0]
+        view.sim_time, arm.finger_hold, arm.grasp_handler = 0.0, None, None
         self.refresh_q(i)
         init = task.initial_robot(view, rng)
-        view.reset_robot(init.q7, init.finger)
+        arm.reset(init.q, init.finger)
         task.after_reset(view)
-        view.hold = (np.array(init.q7, dtype=np.float64), float(init.finger))
+        view.hold = (np.array(init.q, dtype=np.float64), float(init.finger))
         return init
 
     def call(self, fn):
@@ -677,16 +669,17 @@ class BatchCore:
                 v.hold = slot.pending
                 stepped.append(i)
             closing.append(v.pre_step(*v.hold))
-        scene.franka.control_dofs_position(np.stack([v.arm_cmd for v in self.views]), scene.motors)
+        arm = scene.arms[0]
+        arm.entity.control_dofs_position(np.stack([v.arm_cmd for v in self.views]), arm.motors)
         for mode in ("pos", "force"):
             idx = [i for i, v in enumerate(self.views) if v.finger_cmd[0] == mode]
             if not idx:
                 continue
             vals = np.stack([self.views[i].finger_cmd[1] for i in idx])
             if mode == "pos":
-                scene.franka.control_dofs_position(vals, scene.fingers, envs_idx=idx)
+                arm.entity.control_dofs_position(vals, arm.fingers, envs_idx=idx)
             else:
-                scene.franka.control_dofs_force(vals, scene.fingers, envs_idx=idx)
+                arm.entity.control_dofs_force(vals, arm.fingers, envs_idx=idx)
         scene.gs.step()
         self.refresh_q()
         for v, c in zip(self.views, closing):
@@ -802,4 +795,5 @@ def cpu_backend(task_name: str):
 
 
 def batchable(task_name: str) -> bool:
-    return TASKS[task_name]().sim_settings().ipc is None
+    task = TASKS[task_name]()
+    return task.sim_settings().ipc is None and len(RIGS[task.rig].arms) == 1

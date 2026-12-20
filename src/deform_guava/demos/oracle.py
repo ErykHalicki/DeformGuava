@@ -7,21 +7,29 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from deform_guava.sim import franka as F
-from deform_guava.demos.rope_demos import (REACH_X, lay_waypoints, lift_grasp, path_yaw, rope_yaw, separate_plan, wiring_path,
-                         wiring_start_yaw)
+from deform_guava.demos.rope_demos import (REACH_X, lay_waypoints, lift_grasp, path_yaw, rope_yaw, separate_plan,
+                                           wiring_path, wiring_start_yaw)
 from deform_guava.demos.scripted import _axis_angle
 from deform_guava.sim.tasks import pour_mug as M
 
 
-def table(w):
-    w = np.asarray(w, dtype=float)
-    return [round(float(w[0] - F.BASE_POS[0]), 4), round(float(w[1] - F.BASE_POS[1]), 4), round(float(w[2] - F.TABLE_TOP_Z), 4)]
+def table(env, w):
+    """World point -> guava's model frame for the first arm: base-frame x and y, z above the table top."""
+    B = env.base_to_world()
+    p = B[:3, :3].T @ (np.asarray(w, dtype=float) - B[:3, 3])
+    p[2] += B[2, 3] - env.rig.table_top_z
+    return [round(float(v), 4) for v in p]
 
 
 def eef(env):
-    pos, quat = env.eef_pose_base()
-    return pos + F.BASE_POS, F.wxyz_to_mat(quat)
+    """World position and rotation of the first arm's end-effector."""
+    a = env.scene.arms[0]
+    T = a.eef_world(a.measured_q())
+    return T[:3, 3].copy(), T[:3, :3].copy()
+
+
+def down(env, yaw):
+    return env.scene.arms[0].down_rotation(yaw)
 
 
 def call(name, **args):
@@ -34,7 +42,7 @@ def pour_mug(env):
     yield call("grasp", target_name="mug handle")
     home = task.grasp_point(scene)
     p, _ = eef(env)
-    yield call("move", target_position=table(p + [0, 0, 0.10]))
+    yield call("move", target_position=table(env, p + [0, 0, 0.10]))
     p, R = eef(env)
     T = task.mug_pose(scene)
     lip = T[:3, :3] @ np.array([-M.CUP_R + 0.5 * M.CUP_WALL, 0.0, M.CUP_H]) + T[:3, 3]
@@ -42,14 +50,14 @@ def pour_mug(env):
     rel, axis, sgn = min(((R @ _axis_angle(np.array(e, float), np.deg2rad(sgn * tilt)) @ R.T @ (lip - p), axis, sgn)
                           for axis, e in (("x", [1, 0, 0]), ("y", [0, 1, 0])) for sgn in (1.0, -1.0)),
                          key=lambda c: c[0][2])
-    goal = np.array([task.bowl_xy[0], task.bowl_xy[1], F.TABLE_TOP_Z + M.BOWL_H + 0.035])
-    yield call("move", target_position=table(goal - rel))
+    goal = np.array([task.bowl_xy[0], task.bowl_xy[1], task.top + M.BOWL_H + 0.035])
+    yield call("move", target_position=table(env, goal - rel))
     for _ in range(5):
         yield call("rotate", angle_deg=sgn * tilt / 5, axis=axis)
     for _ in range(5):
         yield call("rotate", angle_deg=-sgn * tilt / 5, axis=axis)
-    yield call("move", target_position=table(home + [0, 0, 0.10]))
-    yield call("move", target_position=table(home + [0, 0, 0.005]))
+    yield call("move", target_position=table(env, home + [0, 0, 0.10]))
+    yield call("move", target_position=table(env, home + [0, 0, 0.005]))
     yield call("release")
 
 
@@ -59,6 +67,7 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
     often first (rope_demos.separate_plan); then, while the call budget lasts, drag any part left outside its zone
     back in."""
     task, scene = env.task, env.scene
+    top, max_x = task.top, task.origin[0] + REACH_X
     n = task.n_verts
     seg = task.rope_len / (n - 1)
     other = {"red_rope": "blue_rope", "blue_rope": "red_rope"}
@@ -72,18 +81,18 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
 
     def grab(name, near=None):
         p = scene.positions(name)
-        g = lift_grasp(p, scene.positions(other[name]), near=near)
+        g = lift_grasp(p, scene.positions(other[name]), max_x, near=near)
         if g is None:
             return None
         k, yaw = g
         _, R = eef(env)
-        Mz = R.T @ F.down_rotation(yaw)
+        Mz = R.T @ down(env, yaw)
         a = (np.degrees(np.arctan2(Mz[1, 0], Mz[0, 0])) + 90.0) % 180.0 - 90.0
         if abs(a) > 0.5:
             yield tool("rotate", angle_deg=round(float(a), 2), axis="z")
         v = p[k]
-        yield tool("move", target_position=table([v[0], v[1], F.TABLE_TOP_Z + 0.08]))
-        yield tool("move", target_position=table([v[0], v[1], F.TABLE_TOP_Z + grasp_z]))
+        yield tool("move", target_position=table(env, [v[0], v[1], top + 0.08]))
+        yield tool("move", target_position=table(env, [v[0], v[1], top + grasp_z]))
         yield tool("close_gripper")
         return k, v
 
@@ -95,9 +104,9 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
         hang = max(k, n - 1 - k) * seg
         high, touch, legs = lay_waypoints(task, name, hang)
         slope = [touch + (legs[0] - touch) * i / lay_moves for i in range(1, lay_moves + 1)]
-        yield tool("move", target_position=table([v[0], v[1], high[2]]))
+        yield tool("move", target_position=table(env, [v[0], v[1], high[2]]))
         for w in [high, touch] + slope + legs[1:]:
-            yield tool("move", target_position=table(w))
+            yield tool("move", target_position=table(env, w))
         yield tool("release")
     for name in separate_plan(task, scene):
         lo, hi = zones[name]
@@ -111,8 +120,8 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
             g = yield from grab(name, near=int(np.clip(j, 3, n - 4)))
             if g is None:
                 break
-            to = np.minimum(g[1][:2] + shift, [REACH_X, 1.0])
-            yield tool("move", target_position=table([to[0], to[1], F.TABLE_TOP_Z + 0.02]))
+            to = np.minimum(g[1][:2] + shift, [max_x, np.inf])
+            yield tool("move", target_position=table(env, [to[0], to[1], top + 0.02]))
             yield tool("release")
 
 
@@ -123,7 +132,7 @@ def thread_ring(env, grasp_z=0.008, carry_z=0.016, budget=30, max_closes=2):
     task, scene = env.task, env.scene
     u = task.axis[:2]
     _, R = eef(env)
-    M = R.T @ F.down_rotation(np.arctan2(u[1], u[0]) + np.pi / 2)
+    M = R.T @ down(env, np.arctan2(u[1], u[0]) + np.pi / 2)
     a = (np.degrees(np.arctan2(M[1, 0], M[0, 0])) + 90.0) % 180.0 - 90.0
     yield call("rotate", angle_deg=round(float(a), 2), axis="z")
     used = 1
@@ -132,39 +141,40 @@ def thread_ring(env, grasp_z=0.008, carry_z=0.016, budget=30, max_closes=2):
         if st is None:
             break
         (gx, gy), (ex, ey) = st
-        yield call("move", target_position=table([gx, gy, F.TABLE_TOP_Z + 0.10]))
-        yield call("move", target_position=table([gx, gy, F.TABLE_TOP_Z + grasp_z]))
+        yield call("move", target_position=table(env, [gx, gy, task.top + 0.10]))
+        yield call("move", target_position=table(env, [gx, gy, task.top + grasp_z]))
         yield call("close_gripper")
         used += 3
         for _ in range(max_closes - 1):
-            if scene.finger_mode == "force" or used + 3 > budget:
+            if scene.arms[0].finger_mode == "force" or used + 3 > budget:
                 break
             yield call("close_gripper")
             used += 1
-        yield call("move", target_position=table([ex, ey, F.TABLE_TOP_Z + carry_z]))
+        yield call("move", target_position=table(env, [ex, ey, task.top + carry_z]))
         yield call("release")
         used += 2
 
 
 def fold_tshirt(env, arc_points=6, arc_height=0.8, min_height=0.04, overshoot=0.025):
     task, scene = env.task, env.scene
+    table_top = scene.rig.table_top_z
 
     def top(xy):
         p = scene.positions("cloth")
         near = np.linalg.norm(p[:, :2] - xy, axis=1) < 0.02
-        return max(F.TABLE_TOP_Z, float(p[near, 2].max())) if near.any() else F.TABLE_TOP_Z
+        return max(table_top, float(p[near, 2].max())) if near.any() else table_top
 
     for f in task.folds:
         pick, place = scene.positions("cloth")[f.pick_vertex, :2], f.place
         u = (place - pick) / np.linalg.norm(place - pick)
         _, R = eef(env)
-        M = R.T @ F.down_rotation(task.yaw + f.grip_yaw)
+        M = R.T @ down(env, task.yaw + f.grip_yaw)
         a = (np.degrees(np.arctan2(M[1, 0], M[0, 0])) + 90.0) % 180.0 - 90.0
         if abs(a) > 0.5:
             yield call("rotate", angle_deg=round(float(a), 2), axis="z")
         z0 = top(pick) + 0.007
-        yield call("move", target_position=table([pick[0], pick[1], z0 + 0.07]))
-        yield call("move", target_position=table([pick[0], pick[1], z0]))
+        yield call("move", target_position=table(env, [pick[0], pick[1], z0 + 0.07]))
+        yield call("move", target_position=table(env, [pick[0], pick[1], z0]))
         yield call("close_gripper")
         end = place + overshoot * u
         z1 = top(end) + 0.02
@@ -172,7 +182,7 @@ def fold_tshirt(env, arc_points=6, arc_height=0.8, min_height=0.04, overshoot=0.
         h = max(arc_height * r, min_height)
         for th in np.linspace(0.0, np.pi, arc_points + 1)[1:]:
             xy = c + np.cos(th) * (pick - c) + overshoot * th / np.pi * u
-            yield call("move", target_position=table([xy[0], xy[1], z0 + (z1 - z0) * th / np.pi + h * np.sin(th)]))
+            yield call("move", target_position=table(env, [xy[0], xy[1], z0 + (z1 - z0) * th / np.pi + h * np.sin(th)]))
         yield call("release")
 
 
@@ -192,14 +202,14 @@ def wrap_post(env, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, n_way=13, grasp_z=
 
     def turn(y):
         _, R = eef(env)
-        Mz = R.T @ F.down_rotation(y)
+        Mz = R.T @ down(env, y)
         a = float(np.degrees(np.arctan2(Mz[1, 0], Mz[0, 0])))
         if abs(a) > 0.5:
             yield call("rotate", angle_deg=round(a, 2), axis="z")
 
     yield from turn(yaw)
-    yield call("move", target_position=table([p[k, 0], p[k, 1], F.TABLE_TOP_Z + hover]))
-    yield call("move", target_position=table([p[k, 0], p[k, 1], F.TABLE_TOP_Z + grasp_z]))
+    yield call("move", target_position=table(env, [p[k, 0], p[k, 1], task.top + hover]))
+    yield call("move", target_position=table(env, [p[k, 0], p[k, 1], task.top + grasp_z]))
     yield call("close_gripper")
     cur = yaw
     for i in np.linspace(0, len(path) - 1, n_way + 1)[1:].round().astype(int):
@@ -207,7 +217,7 @@ def wrap_post(env, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, n_way=13, grasp_z=
         if abs(np.degrees(y - cur)) > min_turn_deg:
             yield from turn(y)
             cur = y
-        yield call("move", target_position=table([path[i, 0], path[i, 1], F.TABLE_TOP_Z + z]))
+        yield call("move", target_position=table(env, [path[i, 0], path[i, 1], task.top + z]))
     yield call("release")
 
 
@@ -221,15 +231,15 @@ def cube_stack_reverse(env):
     turn = (cube_yaw - yaw + np.pi / 4) % (np.pi / 2) - np.pi / 4
     yield call("rotate", angle_deg=round(float(-np.degrees(turn)), 2), axis="z")
     top = Tb[:3, 3] + [0, 0, task.CUBE_B_HALF - 0.015]
-    yield call("move", target_position=table(top + [0, 0, 0.10]))
-    yield call("move", target_position=table(top))
+    yield call("move", target_position=table(env, top + [0, 0, 0.10]))
+    yield call("move", target_position=table(env, top))
     yield call("close_gripper")
     p, _ = eef(env)
     held = p - task.pose(task.cubeB)[:3, 3]
-    yield call("move", target_position=table(p + [0, 0, 0.10]))
+    yield call("move", target_position=table(env, p + [0, 0, 0.10]))
     goal = task.pose(task.cubeA)[:3, 3] + [0, 0, task.CUBE_A_HALF + task.CUBE_B_HALF + 0.005] + held
-    yield call("move", target_position=table(goal + [0, 0, 0.06]))
-    yield call("move", target_position=table(goal))
+    yield call("move", target_position=table(env, goal + [0, 0, 0.06]))
+    yield call("move", target_position=table(env, goal))
     yield call("release")
 
 
@@ -240,23 +250,23 @@ def shell_game(env, peek=0.08, hover=0.10, aside=(0.0, -0.15)):
     half = task.CUP_HALF_Z
     for name in sorted(task.CUPS, key=lambda n: task.pose(task.cup_ents[n])[0, 3]):
         p = task.pose(task.cup_ents[name])[:3, 3] + [0, 0, half - 0.015]
-        yield call("move", target_position=table(p + [0, 0, hover]))
-        yield call("move", target_position=table(p))
+        yield call("move", target_position=table(env, p + [0, 0, hover]))
+        yield call("move", target_position=table(env, p))
         yield call("close_gripper")
-        yield call("move", target_position=table(p + [0, 0, peek]))
+        yield call("move", target_position=table(env, p + [0, 0, peek]))
         if name != task.cover:
-            yield call("move", target_position=table(p + [0, 0, 0.003]))
+            yield call("move", target_position=table(env, p + [0, 0, 0.003]))
             yield call("release")
             continue
         q = p + [aside[0], aside[1], 0.0]
-        yield call("move", target_position=table(q + [0, 0, peek]))
-        yield call("move", target_position=table(q + [0, 0, 0.004]))
+        yield call("move", target_position=table(env, q + [0, 0, peek]))
+        yield call("move", target_position=table(env, q + [0, 0, 0.004]))
         yield call("release")
         break
     yield call("align", target_name="red cube", position="top", clearance="small")
     yield call("grasp", target_name="red cube")
     p, _ = eef(env)
-    yield call("move", target_position=table(p + [0, 0, 0.15]))
+    yield call("move", target_position=table(env, p + [0, 0, 0.15]))
 
 
 def can_in_bin(env):
@@ -268,9 +278,9 @@ def can_in_bin(env):
     Tb = task.pose(task.bin)
     floor = Tb[2, 3] - task.BIN_SIZE[2] / 2 + task.WALL
     goal = np.array([Tb[0, 3], Tb[1, 3], floor + 0.04 + 0.006]) + held
-    yield call("move", target_position=table([p[0], p[1], goal[2] + 0.10]))
-    yield call("move", target_position=table(goal + [0, 0, 0.10]))
-    yield call("move", target_position=table(goal))
+    yield call("move", target_position=table(env, [p[0], p[1], goal[2] + 0.10]))
+    yield call("move", target_position=table(env, goal + [0, 0, 0.10]))
+    yield call("move", target_position=table(env, goal))
     yield call("release")
 
 

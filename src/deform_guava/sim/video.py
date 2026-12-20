@@ -17,12 +17,43 @@ def validate_video_fps(fps):
         raise ValueError('Video FPS must be an integer between 1 and 60')
 
 
+def tile(main, others, side='right'):
+    """`main` with the `others` images in a column on its right or a row under it. Each one is scaled, keeping its
+    shape, to share the main view's height (or width) with at least one other tile; the rest of the strip is black."""
+    import numpy as np
+    from PIL import Image
+    if not others:
+        return main
+    if side not in ('right', 'bottom'):
+        raise ValueError("side must be 'right' or 'bottom'")
+    along = 0 if side == 'right' else 1
+    span = main.shape[along] // max(len(others), 2)
+    tiles = []
+    for im in others:
+        h, w = im.shape[:2]
+        size = (round(w * span / h), span) if side == 'right' else (span, round(h * span / w))
+        tiles.append(np.asarray(Image.fromarray(im).resize(size, Image.BILINEAR)))
+    across = max(t.shape[1 - along] for t in tiles)
+    across += across % 2
+    strip = np.zeros((main.shape[0], across, 3) if side == 'right' else (across, main.shape[1], 3), main.dtype)
+    at = 0
+    for t in tiles:
+        if side == 'right':
+            strip[at:at + t.shape[0], :t.shape[1]] = t
+        else:
+            strip[:t.shape[0], at:at + t.shape[1]] = t
+        at += t.shape[along]
+    return np.concatenate([main, strip], 1 - along)
+
+
 class EpisodeVideo:
-    def __init__(self, env, path, fps):
+    def __init__(self, env, path, fps, tiles=(), tile_side='right'):
         import imageio.v2 as imageio
         validate_video_fps(fps)
         self.env, self.path, self.fps = env, Path(path), fps
-        self.grab = getattr(env, 'capture_video', env.capture)
+        main = getattr(env, 'capture_video', env.capture)
+        self.tiles = tuple(tiles)
+        self.grab = main if not self.tiles else lambda: tile(main(), [env.capture(n) for n in self.tiles], tile_side)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if self.path.exists() or self.path.with_suffix('.video.json').exists():
             raise FileExistsError(f'Refusing to overwrite video: {self.path}')
@@ -55,7 +86,7 @@ class EpisodeVideo:
             self.writer.close()
         camera = self.env._cam_cfg or self.env.cfg.camera
         self.path.with_suffix('.video.json').write_text(json.dumps({
-            'fps': self.fps, 'frames': self.frames, 'camera': camera.name,
+            'fps': self.fps, 'frames': self.frames, 'camera': camera.name, 'tiles': list(self.tiles),
             'simulation_start': self.start_time,
             'simulation_end': self.env.sim_time,
             'completed_without_exception': completed,
@@ -64,13 +95,13 @@ class EpisodeVideo:
 
 
 @contextmanager
-def record_episode(env, path, enabled=False, fps=20):
+def record_episode(env, path, enabled=False, fps=20, tiles=(), tile_side='right'):
     if not enabled:
         yield
         return
     if getattr(env, '_video', None) is not None:
         raise RuntimeError('An episode recorder is already active')
-    recorder = EpisodeVideo(env, path, fps)
+    recorder = EpisodeVideo(env, path, fps, tiles, tile_side)
     env._video = recorder
     completed = False
     try:

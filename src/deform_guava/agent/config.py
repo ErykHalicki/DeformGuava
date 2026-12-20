@@ -20,6 +20,8 @@ class SimConfig:
     camera: CameraConfig = field(default_factory=CameraConfig)
     object_aliases: dict[str, str] = field(default_factory=dict)
     """Maps prompt names → simulator body names, e.g. {"red cube": "cubeA"}."""
+    backdrop: str | None = "auto"
+    """HDRI behind the scene: "auto" deals one per seed, a name pins it, "none" keeps the plain room."""
 
 
 @dataclass

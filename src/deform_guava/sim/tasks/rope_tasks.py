@@ -1,4 +1,7 @@
-"""Single-arm pick-move-release rope tasks on the DLO-Lab rod: weave two posts, thread a ring, separate two ropes, coil."""
+"""Single-arm pick-move-release rope tasks on the DLO-Lab rod: weave two posts, thread a ring, separate two ropes, coil.
+
+Layouts are given relative to the rig's workspace centre on its table top (``origin``), which on the Franka rig is
+the table centre."""
 from __future__ import annotations
 
 import hashlib
@@ -9,17 +12,14 @@ import trimesh
 import genesis as gs
 from genesis.engine.solvers.rod_solver import RodMaterial
 
-from .. import franka as F
 from .. import geometry as G
-from ..camera import look_at
 from ..scene import GenesisScene, SimSettings, to_np
 from . import rope_layouts as RL
 from .base import InitialRobot, Task, result
 
-TOP = F.TABLE_TOP_Z
 THIN_R = 0.006
 ROPE_R = 0.009
-ROPE_Z = TOP + ROPE_R + 0.001
+ROPE_DZ = ROPE_R + 0.001
 
 
 def resample(path: np.ndarray, n: int) -> np.ndarray:
@@ -29,7 +29,7 @@ def resample(path: np.ndarray, n: int) -> np.ndarray:
     return np.stack([np.interp(t, s, path[:, k]) for k in range(path.shape[1])], 1)
 
 
-def line(a, b, n=100, z=ROPE_Z):
+def line(a, b, z, n=100):
     a, b = np.asarray(a, float), np.asarray(b, float)
     t = np.linspace(0.0, 1.0, n)[:, None]
     xy = a + t * (b - a)
@@ -110,7 +110,7 @@ class RopeManipTask(Task):
     """Rope tasks solved by grasping the rope (friction between the fingers), moving it and releasing it."""
 
     rope_color = (0.85, 0.20, 0.15)
-    home = np.array([-0.05, 0.0, TOP + 0.20])
+    home = np.array([-0.05, 0.0, 0.20])
 
     stiffness_scale = 1.0
     max_speed = 2.0
@@ -135,9 +135,18 @@ class RopeManipTask(Task):
 
     n_verts = 41
 
+    def place_origin(self, scene: GenesisScene) -> np.ndarray:
+        self.origin = scene.rig.table_point()
+        self.top = float(self.origin[2])
+        return self.origin
+
     def initial_robot(self, scene, rng):
-        q = F.ik(self.home - F.BASE_POS, F.down_rotation(0.0), F.HOME_JOINTS, iters=400)
-        return InitialRobot(q, F.FINGER_MAX)
+        """The first arm over ``home`` pointing down, any other arm at its home joints."""
+        arm = scene.arms[0]
+        q = arm.ik(self.origin + self.home, arm.down_rotation(0.0), arm.spec.home_joints(), iters=400)
+        inits = [InitialRobot(q, arm.model.finger_max)]
+        inits += [InitialRobot(a.spec.home_joints(), a.model.finger_max) for a in scene.arms[1:]]
+        return inits[0] if len(inits) == 1 else inits
 
     def distance(self, scene):
         return 0.0
@@ -172,7 +181,7 @@ class WrapPost(RopeManipTask):
     max_rest_h = 0.03
     mean_rest_h = 0.015
     colors = {"green": (0.15, 0.62, 0.25), "orange": (0.96, 0.52, 0.10)}
-    video_camera = look_at((0.42, 0.0, 1.40), (-0.04, 0.0, 0.80), 46)
+    video_view = ((0.42, 0.0, 0.60), (-0.04, 0.0, 0.0), 46.0)
 
     def sim_settings(self):
         s = super().sim_settings()
@@ -189,28 +198,30 @@ class WrapPost(RopeManipTask):
         c = self.place_center + rng.uniform(-0.02, 0.02, 2)
         mid = self.dlo_posts.mean(0)
         flip = np.array([1.0, -1.0 if rng.random() < 0.5 else 1.0])
-        to_table = lambda x: flip * (c + (np.asarray(x) - mid) @ R.T)
+        to_table = lambda x: self.origin[:2] + flip * (c + (np.asarray(x) - mid) @ R.T)
         start = self.dlo_start + rng.uniform([-0.05, -0.025], [0.05, 0.025])
         d = R @ np.array([1.0, 0.0])
         return to_table(self.dlo_posts), to_table(start), flip * d / np.linalg.norm(d)
 
     def build(self, scene: GenesisScene, rng):
+        self.place_origin(scene)
         posts, start, d = self.layout(rng)
         names = ["green", "orange"] if rng.random() < 0.5 else ["orange", "green"]
         self.posts = dict(zip(names, posts))
         self.first_post = names[0]
         self.mid = posts.mean(0)
         self.axis = (posts[1] - posts[0]) / np.linalg.norm(posts[1] - posts[0])
-        self.rope = self._add_named_rope(scene, "rope", line(start, start + self.rope_len * d), self.rope_color)
+        self.rope = self._add_named_rope(scene, "rope", line(start, start + self.rope_len * d, self.top + ROPE_DZ),
+                                         self.rope_color)
         sunk = 0.02
-        zc = TOP + 0.5 * (self.post_h - self.post_r - sunk)
+        zc = self.top + 0.5 * (self.post_h - self.post_r - sunk)
         for k, xy in self.posts.items():
             path = capsule_mjcf(f"post_{k}", self.post_r, self.post_h - self.post_r + sunk)
             ent = scene.gs.add_entity(gs.morphs.MJCF(file=path, pos=(xy[0], xy[1], zc)),
                                       material=gs.materials.Rigid(needs_coup=True, coup_friction=self.post_friction),
                                       surface=gs.surfaces.Default(color=self.colors[k]))
             scene.handles.entities[f"{k}_post"] = ent
-            scene.add_visual_mesh(f"{k}_post_base", disk_mesh(self.post_r + 0.012, TOP, 0.004),
+            scene.add_visual_mesh(f"{k}_post_base", disk_mesh(self.post_r + 0.012, self.top, 0.004),
                                   tuple(0.65 * np.asarray(self.colors[k])), pos=(xy[0], xy[1], 0.0))
 
     def object_names(self):
@@ -223,8 +234,9 @@ class WrapPost(RopeManipTask):
                 "center_dist": float(np.linalg.norm(p[len(p) // 2, :2] - self.mid)),
                 "post_clearance": float(min(np.linalg.norm(p[:, :2] - xy, axis=1).min() for xy in self.posts.values())
                                         - self.post_r),
-                "max_rope_height": float(p[:, 2].max() - TOP), "mean_rope_height": float(p[:, 2].mean() - TOP),
-                "min_rope_height": float(p[:, 2].min() - TOP)}
+                "max_rope_height": float(p[:, 2].max() - self.top),
+                "mean_rope_height": float(p[:, 2].mean() - self.top),
+                "min_rope_height": float(p[:, 2].min() - self.top)}
 
     def score(self, scene):
         m = self.metrics(scene)
@@ -251,7 +263,7 @@ class ThreadRing(RopeManipTask):
     ring_center_h = 0.0
     tip_out = 0.04
     tail_out = 0.04
-    video_camera = look_at((0.62, 0.0, 1.42), (-0.02, 0.0, 0.80), 50)
+    video_view = ((0.62, 0.0, 0.62), (-0.02, 0.0, 0.0), 50.0)
 
     stiffness_scale = 0.3
     table_friction = 0.8
@@ -266,17 +278,18 @@ class ThreadRing(RopeManipTask):
         """Two low arches (rings standing half sunk in the table) one behind the other along an axis running left to
         right or right to left in the front view, turned 25-35 degrees so the second ring is nearer the robot; the
         rope lies behind the first ring with its end a few cm short of it, pointing roughly through both rings."""
+        origin = self.place_origin(scene)
         phi = rng.choice([-1.0, 1.0]) * (np.pi / 2 + np.deg2rad(rng.uniform(25.0, 35.0)))
         u = np.array([np.cos(phi), np.sin(phi)])
         n = np.array([-u[1], u[0]])
         self.spacing = rng.uniform(0.24, 0.27)
-        c0 = np.array([-0.04 - 0.125 * u[0], 0.08 * u[1]]) + rng.uniform(-0.015, 0.015, 2)
+        c0 = origin[:2] + [-0.04 - 0.125 * u[0], 0.08 * u[1]] + rng.uniform(-0.015, 0.015, 2)
         self.axis = np.array([u[0], u[1], 0.0])
-        self.ring_cs = [np.array([*(c0 + k * self.spacing * u), TOP + self.ring_center_h]) for k in (0, 1)]
+        self.ring_cs = [np.array([*(c0 + k * self.spacing * u), self.top + self.ring_center_h]) for k in (0, 1)]
         a = np.deg2rad(rng.uniform(-8.0, 8.0))
         d = np.cos(a) * u + np.sin(a) * n
         tip = c0 - rng.uniform(0.04, 0.07) * u + rng.uniform(-0.008, 0.008) * n
-        self._add_named_rope(scene, "rope", line(tip, tip - self.rope_len * d), self.rope_color)
+        self._add_named_rope(scene, "rope", line(tip, tip - self.rope_len * d, self.top + ROPE_DZ), self.rope_color)
         self.rope = scene.handles.entities["rope"]
         for k, (c, color) in enumerate(zip(self.ring_cs, self.ring_colors)):
             path = ring_mjcf(f"ring{k}", self.ring_r, self.ring_tube, self.ring_center_h)
@@ -316,10 +329,10 @@ class ThreadRing(RopeManipTask):
         m["tail_before_yellow"] = float(-s0[1 - tip])
         i0, i1 = m["ring0_crossing_index"], m["ring1_crossing_index"]
         m["in_order"] = bool(i0 >= 0 and i1 >= 0 and (i0 < i1 if tip == 1 else i1 < i0))
-        hx, hy, _ = F.TABLE_HALF
-        m["max_rope_height"] = float(p[:, 2].max() - TOP)
-        m["min_rope_height"] = float(p[:, 2].min() - TOP)
-        m["on_table"] = bool(np.all(np.abs(p[:, 0]) < hx) and np.all(np.abs(p[:, 1]) < hy))
+        lo, hi = scene.rig.table_bounds()
+        m["max_rope_height"] = float(p[:, 2].max() - self.top)
+        m["min_rope_height"] = float(p[:, 2].min() - self.top)
+        m["on_table"] = bool(np.all((p[:, :2] > lo) & (p[:, :2] < hi)))
         return m
 
     def score(self, scene):
@@ -337,14 +350,14 @@ class SeparateRopes(RopeManipTask):
     name = "genesis_separate_ropes"
     instruction = "Separate the two ropes: put the red rope on the yellow mat and the blue rope on the green mat."
     rope_len = 0.30
-    zone_red = (np.array([-0.12, 0.08]), np.array([0.22, 0.30]))
-    zone_blue = (np.array([-0.12, -0.30]), np.array([0.22, -0.08]))
+    ZONE_RED = (np.array([-0.12, 0.08]), np.array([0.22, 0.30]))
+    ZONE_BLUE = (np.array([-0.12, -0.30]), np.array([0.22, -0.08]))
     min_gap = 0.05
     min_inside = 0.9
     stiffness_scale = 0.3
-    max_rest_z = TOP + 0.04
+    max_rest_h = 0.04
     layout_bounds = ((-0.14, -0.16), (0.13, 0.16))
-    video_camera = look_at((0.62, -0.10, 1.38), (0.04, 0.0, 0.80), 46)
+    video_view = ((0.62, -0.10, 0.58), (0.04, 0.0, 0.0), 46.0)
 
     def sim_settings(self):
         s = super().sim_settings()
@@ -355,16 +368,21 @@ class SeparateRopes(RopeManipTask):
         """Two ropes laid out procedurally: the seed picks the layout kind (one crossing, ropes wound with two or
         three crossings alternating over and under, wavy ropes, or one rope stacked over the other at several
         crossings) and whether the ropes reach onto each other's mats; shape, placement and turn come from rng."""
+        xy = self.place_origin(scene)[:2]
+        self.zone_red = tuple(xy + z for z in self.ZONE_RED)
+        self.zone_blue = tuple(xy + z for z in self.ZONE_BLUE)
         seed = int(getattr(rng.bit_generator, "seed_seq").entropy)
         self.kind = RL.KINDS[seed % len(RL.KINDS)]
         self.swap = (seed // len(RL.KINDS) + seed % len(RL.KINDS)) % 2 == 1
-        red, blue, self.red_on_top = RL.two_rope_layout(rng, self.kind, self.swap, self.rope_len, ROPE_R, ROPE_Z,
-                                                        self.layout_bounds)
+        red, blue, self.red_on_top = RL.two_rope_layout(rng, self.kind, self.swap, self.rope_len, ROPE_R,
+                                                        self.top + ROPE_DZ, self.layout_bounds)
+        red[:, :2] += xy
+        blue[:, :2] += xy
         rest = np.zeros((self.n_verts, 3))
         rest[:, 0] = np.linspace(0.0, self.rope_len, self.n_verts)
         self.red = self._add_slack_rope(scene, "red_rope", red, rest, (0.85, 0.15, 0.12))
         self.blue = self._add_slack_rope(scene, "blue_rope", blue, rest, (0.15, 0.30, 0.85))
-        z = TOP + 0.001
+        z = self.top + 0.001
         scene.add_visual_mesh("yellow_mat", mat_mesh(*self.zone_red, z), (0.95, 0.82, 0.30))
         scene.add_visual_mesh("green_mat", mat_mesh(*self.zone_blue, z), (0.40, 0.72, 0.38))
 
@@ -388,7 +406,7 @@ class SeparateRopes(RopeManipTask):
     def metrics(self, scene):
         r, b = scene.positions("red_rope"), scene.positions("blue_rope")
         gap = float(np.min(np.linalg.norm(r[:, None, :] - b[None, :, :], axis=2))) - 2 * ROPE_R
-        z = np.concatenate([r[:, 2], b[:, 2]]) - TOP
+        z = np.concatenate([r[:, 2], b[:, 2]]) - self.top
         ok = bool(np.all(np.isfinite(z)))
         return {"rope_gap": gap, "red_in_red_zone": self._inside(r, self.zone_red),
                 "blue_in_blue_zone": self._inside(b, self.zone_blue),
@@ -400,7 +418,7 @@ class SeparateRopes(RopeManipTask):
         return result({"separated": m["rope_gap"] > self.min_gap,
                        "red_in_zone": m["red_in_red_zone"] >= self.min_inside,
                        "blue_in_zone": m["blue_in_blue_zone"] >= self.min_inside,
-                       "resting_on_table": m["max_rope_z_above_table"] < self.max_rest_z - TOP
+                       "resting_on_table": m["max_rope_z_above_table"] < self.max_rest_h
                        and m["min_rope_z_above_table"] > 0.0}, m)
 
 
@@ -409,18 +427,19 @@ class CoilRope(RopeManipTask):
     instruction = "Coil the long red rope inside the green circle so that it makes at least one full loop."
     rope_len = 0.50
     n_verts = 41
-    target_xy = np.array([-0.02, 0.15])
+    TARGET_XY = np.array([-0.02, 0.15])
     target_r = 0.10
     min_inside = 0.85
     min_turn_deg = 360.0
-    video_camera = look_at((0.55, -0.40, 1.30), (-0.02, 0.02, 0.80), 42)
+    video_view = ((0.55, -0.40, 0.50), (-0.02, 0.02, 0.0), 42.0)
 
     def build(self, scene: GenesisScene, rng):
+        self.target_xy = self.place_origin(scene)[:2] + self.TARGET_XY
         a = self.target_xy + np.array([0.075 + rng.uniform(-0.01, 0.01), 0.0])
         b = a + self.rope_len * np.array([0.0, -1.0])
-        self._add_named_rope(scene, "rope", line(a, b), self.rope_color)
+        self._add_named_rope(scene, "rope", line(a, b, self.top + ROPE_DZ), self.rope_color)
         self.rope = scene.handles.entities["rope"]
-        scene.add_visual_mesh("target", annulus_mesh(self.target_r - 0.008, self.target_r, TOP + 0.0004),
+        scene.add_visual_mesh("target", annulus_mesh(self.target_r - 0.008, self.target_r, self.top + 0.0004),
                               (0.15, 0.70, 0.30), pos=(*self.target_xy, 0.0))
 
     def object_names(self):

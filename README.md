@@ -17,6 +17,7 @@ uv sync
 UV_PROJECT_ENVIRONMENT=.venv-vlm  uv sync --no-default-groups --group vlm
 UV_PROJECT_ENVIRONMENT=.venv-sam3 uv sync --no-default-groups --group sam3
 .venv-vlm/bin/python scripts/download_weights.py   # SAM3 is gated: request access and `hf auth login` first
+.venv/bin/python scripts/fetch_assets.py           # HDRI backdrops, private: optional, see below
 ```
 
 `genesis_fold_tshirt` also needs pyuipc (IPC cloth): run `uv sync --group ipc` instead of `uv sync`, and keep the flag
@@ -31,6 +32,38 @@ Start with the scripted demos, which need no models: one video and score per tas
 ```
 PYOPENGL_PLATFORM=egl .venv/bin/python scripts/render_demos.py --tasks genesis_cube_stack_reverse
 ```
+
+Each task runs on a rig (`src/deform_guava/sim/rig.py`), which fixes the arms, the table and the cameras that frame
+them; a task names it in `Task.rig` and places its objects through `scene.rig` (`table_point`, `table_bounds`,
+`reachable`). `franka` is a single Panda in guava's robosuite layout. `bimanual_yam` is two I2RT YAM arms with
+linear_4310 grippers in RoboDojo's dual-arm layout: a 1.1 m x 1.4 m table with its top at 0.765 m, the bases 0.6 m
+apart and 0.15 m in from the near edge on 11 mm riser plates, a head camera and a wrist camera per arm.
+`bimanual_rig(...)` builds such a station from the arm model, base spacing, table size and height, risers and cameras.
+`genesis_fold_tshirt` runs on `bimanual_yam`, whose model is vendored from mujoco_menagerie in
+`src/deform_guava/sim/assets/yam`. `make_genesis_env(task, rig=...)` builds a task on another rig: every task builds
+and steps on both, and the scripted demos and the guava harness drive the rig's first arm.
+
+Each robot is one `ArmModel` (`FRANKA_ARM` in `sim/franka.py`, `YAM_ARM` in `sim/yam.py`): its URDF and links, TCP and
+end-effector frames, home pose, gains, gripper and wrist cameras, and how to load it into Genesis. Its kinematics come
+straight from the URDF through `sim/kinematics.py` (`Chain`: forward kinematics, Jacobian and bounded least-squares
+IK within the URDF's joint limits), which is numpy and scipy only, so the same code plans for a real arm. The Franka
+reads Genesis's `panda_bullet/panda.urdf` and the YAM `assets/yam/yam.urdf`, its arm chain converted from the MJCF.
+`scene.arms[i]` is the simulated arm (`ik`, `tcp_world`, `down_rotation`, `finger_opening`, ...), in world
+coordinates.
+
+`--wrist right` (or `bottom`) tiles the rig's wrist camera views beside (or under) the main one, into
+`<task>_closeup_wrist.mp4`.
+
+Rendered scenes stand in an HDRI room on a wooden table. The six interior panoramas in
+`deform_guava.sim.backdrop.HDRIS` are dealt per seed (`photo_studio_loft_hall` for seed 0) and read from
+`.cache/assets/hdri`. They live in a private Hugging Face dataset of the DeformGuava organization; with access, `.venv/bin/python
+scripts/fetch_assets.py` downloads them at a pinned revision. Without them, scenes render in the plain room with a
+warning. The table wears the plank texture of Poly Haven's `wooden_table_02` (CC0), vendored under
+`src/deform_guava/sim/assets/textures` (sources and licenses of all vendored files are in
+`src/deform_guava/sim/assets/README.md`). `--backdrop <name>` on
+the demo and evaluation scripts, `make_genesis_env(task, backdrop=<name>)` or `eval: {backdrop: <name>}` in a layout
+pins one (the start of a file name there, e.g. `MR_INT-004`, or a path to an equirectangular `.hdr` file), and
+`none` keeps the plain room. Environments batched in one scene share the backdrop of their first seed.
 
 Then evaluate a model, summarize the run and export it as a dataset:
 

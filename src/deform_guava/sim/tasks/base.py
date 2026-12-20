@@ -5,8 +5,6 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.spatial import cKDTree
 
-from .. import franka as F
-from ..camera import CameraPose
 from ..scene import GenesisScene, SimSettings
 
 
@@ -27,17 +25,21 @@ def goal_reward(dist: float, lam: float = 20.0) -> float:
 
 @dataclass
 class InitialRobot:
-    q7: np.ndarray
-    finger: float = F.FINGER_MAX
+    q: np.ndarray
+    finger: float
 
 
 class Task:
-    """A manipulation task. Subclasses add their objects to the scene and score the result."""
+    """A manipulation task. Subclasses add their objects to the scene and score the result. ``rig`` names the robot
+    station (``rig.RIGS``) the task runs on; the scene carries it as ``scene.rig``. ``video_view`` is the camera that
+    frames the task, ``(eye, target, fovy)`` in metres from the rig's workspace point on the table top; without one,
+    or on another rig than the task's own, the rig's video camera is used."""
 
     name = "task"
+    rig = "franka"
     instruction = ""
     horizon = 100000
-    video_camera: CameraPose | None = None
+    video_view: tuple | None = None
     particles = False
 
     def sim_settings(self) -> SimSettings:
@@ -46,8 +48,10 @@ class Task:
     def build(self, scene: GenesisScene, rng: np.random.Generator) -> None:
         raise NotImplementedError
 
-    def initial_robot(self, scene: GenesisScene, rng: np.random.Generator) -> InitialRobot:
-        return InitialRobot(F.HOME_JOINTS.copy())
+    def initial_robot(self, scene: GenesisScene, rng: np.random.Generator) -> InitialRobot | list[InitialRobot]:
+        """Initial joints and finger opening: one InitialRobot on a single-arm rig, one per arm otherwise."""
+        inits = [InitialRobot(arm.spec.home_joints(), arm.model.finger_max) for arm in scene.arms]
+        return inits[0] if len(inits) == 1 else inits
 
     def after_reset(self, scene: GenesisScene) -> None:
         """Hook run once the robot is at its initial pose (attachments, welds)."""

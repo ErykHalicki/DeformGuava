@@ -264,6 +264,8 @@ dependencies = [
     { name = "pillow" },
     { name = "pyyaml" },
     { name = "requests" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
     { name = "tyro" },
 ]
 
@@ -287,11 +289,11 @@ sim = [
     { name = "fastapi" },
     { name = "genesis-world" },
     { name = "httpx" },
+    { name = "huggingface-hub" },
     { name = "imageio", extra = ["ffmpeg"], marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm')" },
     { name = "openai" },
     { name = "pybullet" },
     { name = "pyopengl" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" } },
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" } },
     { name = "trimesh" },
     { name = "uvicorn", extra = ["standard"], marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm')" },
@@ -313,6 +315,7 @@ requires-dist = [
     { name = "pillow" },
     { name = "pyyaml" },
     { name = "requests" },
+    { name = "scipy" },
     { name = "tyro", specifier = ">=0.8.5" },
 ]
 
@@ -334,11 +337,11 @@ sim = [
     { name = "fastapi" },
     { name = "genesis-world", editable = "third_party/genesis-world" },
     { name = "httpx" },
+    { name = "huggingface-hub" },
     { name = "imageio", extras = ["ffmpeg"] },
     { name = "openai", specifier = ">=2.33.0" },
     { name = "pybullet", specifier = ">=3.2.7" },
     { name = "pyopengl", specifier = ">=3.1.7" },
-    { name = "scipy" },
     { name = "torch", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cu126", conflict = { package = "deform-guava", group = "sim" } },
     { name = "trimesh", specifier = ">=5.0.0" },
     { name = "uvicorn", extras = ["standard"] },
@@ -1857,7 +1860,7 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7a/97/5a3609c4f8d58b039179648e62dd220f89864f56f7357f5d4f45c29eb2cc/scipy-1.17.1.tar.gz", hash = "sha256:95d8e012d8cb8816c226aef832200b1d45109ed4464303e997c5b13122b297c0", size = 30573822, upload-time = "2026-02-23T00:26:24.851Z" }
 wheels = [
@@ -1873,7 +1876,7 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7e/74/66de6258867beb2ef08f35f9f2ac017a52cacd5081714d239ff1a442d458/scipy-1.18.1.tar.gz", hash = "sha256:52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307", size = 30781235, upload-time = "2026-08-21T23:28:50.599Z" }
 wheels = [

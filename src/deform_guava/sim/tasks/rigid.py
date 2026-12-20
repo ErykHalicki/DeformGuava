@@ -2,7 +2,9 @@
 
 Instructions, object aliases, objects, sizes, placement zones, randomization and success criteria are guava's
 (its configs/<task>.yaml and sim/tasks/<task>.py); objects are robosuite's own assets, placed with robosuite's samplers.
-Only scene construction and state access (contacts, poses, the grasp test) are rewritten for Genesis.
+Only scene construction and state access (contacts, poses, the grasp test) are rewritten for Genesis. Placements
+are relative to the rig's workspace centre on its table top (``origin``), which on the Franka rig is robosuite's
+table centre, so the tasks also run on other rigs.
 """
 from __future__ import annotations
 
@@ -10,14 +12,11 @@ import numpy as np
 
 import genesis as gs
 
-from .. import franka as F
 from .. import robosuite_assets as RA
-from ..camera import look_at
+from ..kinematics import wxyz_to_mat
 from ..scene import GenesisScene, SimSettings, to_np
 from .base import Task, goal_reward, result
 
-TABLE_OFFSET = np.array([0.0, 0.0, F.TABLE_TOP_Z])
-TABLE_HALF_XY = np.array(F.TABLE_HALF[:2])
 
 
 class GuavaRigidTask(Task):
@@ -26,7 +25,11 @@ class GuavaRigidTask(Task):
 
     aliases: dict[str, str] = {}
     randomize: dict = {}
-    video_camera = look_at((0.72, 0.0, 1.30), (0.0, 0.0, 0.83), 50)
+    video_view = ((0.72, 0.0, 0.50), (0.0, 0.0, 0.03), 50.0)
+
+    def place_origin(self, scene: GenesisScene) -> np.ndarray:
+        self.origin = scene.rig.table_point()
+        return self.origin
 
     def sim_settings(self):
         return SimSettings(substep_dt=2.5e-3, robot_coupled=False,
@@ -46,7 +49,7 @@ class GuavaRigidTask(Task):
     @staticmethod
     def pose(ent) -> np.ndarray:
         T = np.eye(4)
-        T[:3, :3] = F.wxyz_to_mat(to_np(ent.get_quat()).reshape(-1)[:4])
+        T[:3, :3] = wxyz_to_mat(to_np(ent.get_quat()).reshape(-1)[:4])
         T[:3, 3] = to_np(ent.get_pos()).reshape(-1)[:3]
         return T
 
@@ -65,9 +68,12 @@ class GuavaRigidTask(Task):
         return bool(self.contact_links(ent, other))
 
     def check_grasp(self, scene, ent) -> bool:
-        """robosuite's _check_grasp for the Panda: both fingers touch the object."""
-        touched = {b for _, b in self.contact_links(ent, scene.franka)}
-        return scene.left_finger.idx in touched and scene.right_finger.idx in touched
+        """robosuite's _check_grasp: both fingers of one arm touch the object."""
+        for arm in scene.arms:
+            touched = {b for _, b in self.contact_links(ent, arm.entity)}
+            if arm.left_finger.idx in touched and arm.right_finger.idx in touched:
+                return True
+        return False
 
 
 class CubeStackReverse(GuavaRigidTask):
@@ -82,7 +88,7 @@ class CubeStackReverse(GuavaRigidTask):
 
     def build(self, scene, rng):
         cubes = [RA.Placeable.box("cubeA", [self.CUBE_A_HALF] * 3), RA.Placeable.box("cubeB", [self.CUBE_B_HALF] * 3)]
-        placed = RA.place(cubes, self.randomize, TABLE_OFFSET, rng)
+        placed = RA.place(cubes, self.randomize, self.place_origin(scene), rng)
         for name, half, tex in (("cubeA", self.CUBE_A_HALF, "WoodRed"), ("cubeB", self.CUBE_B_HALF, "WoodGreen")):
             path = RA.composite_mjcf(name, [((0, 0, 0), (1, 0, 0, 0), (half, half, half))], tex, density=1000.0)
             pos, quat, _ = placed[name]
@@ -94,11 +100,11 @@ class CubeStackReverse(GuavaRigidTask):
 
     def score(self, scene):
         height = self.pose(self.cubeB)[2, 3]
-        checks = {"lifted": height > TABLE_OFFSET[2] + 0.04, "released": not self.check_grasp(scene, self.cubeB),
+        checks = {"lifted": height > self.origin[2] + 0.04, "released": not self.check_grasp(scene, self.cubeB),
                   "contact": self.check_contact(self.cubeB, self.cubeA)}
         xy = np.linalg.norm(self.pose(self.cubeB)[:2, 3] - self.pose(self.cubeA)[:2, 3])
-        return result(checks, {"cubeB_height": float(height - TABLE_OFFSET[2]), "xy_offset": float(xy),
-                               "finger_opening": scene.finger_opening(),
+        return result(checks, {"cubeB_height": float(height - self.origin[2]), "xy_offset": float(xy),
+                               "finger_opening": scene.arms[0].finger_opening(),
                                "goal_reward": goal_reward(self.distance(scene))})
 
 
@@ -116,13 +122,14 @@ class ShellGame(GuavaRigidTask):
     CUP_HALF_Z, CUP_RADIUS, CUBE_HALF, LIFT_HEIGHT = 0.05250, 0.04330, 0.015, 0.08
     CUP_FLIPPED_QUAT = np.array([0.0, 1.0, 0.0, 0.0])
     ZONE_RANGES = [([-0.25, -0.13], [-0.10, 0.10]), ([-0.04, 0.04], [-0.10, 0.10]), ([0.13, 0.25], [-0.10, 0.10])]
-    video_camera = look_at((0.0, 0.85, 1.32), (0.0, 0.0, 0.84), 50)
+    video_view = ((0.0, 0.85, 0.52), (0.0, 0.0, 0.04), 50.0)
 
     def build(self, scene, rng):
         cups = [RA.Placeable(n, np.array([0, 0, -self.CUP_HALF_Z]), np.array([0, 0, self.CUP_HALF_Z]), self.CUP_RADIUS)
                 for n in self.CUPS]
+        origin = self.place_origin(scene)
         placed = RA.SequentialSampler([
-            RA.UniformSampler([cup], x_range, y_range, rotation=0, reference_pos=tuple(TABLE_OFFSET), z_offset=0.01,
+            RA.UniformSampler([cup], x_range, y_range, rotation=0, reference_pos=tuple(origin), z_offset=0.01,
                               ensure_object_boundary_in_range=False)
             for cup, (x_range, y_range) in zip(cups, self.ZONE_RANGES)]).sample(rng)
         self.cover = self.CUPS[int(rng.integers(3))]
@@ -130,23 +137,23 @@ class ShellGame(GuavaRigidTask):
         for name in self.CUPS:
             xy = np.asarray(placed[name][0][:2])
             path = RA.object_mjcf(self.CUP_XML, name, duplicate_collision_geoms=False)
-            self.cup_ents[name] = self._add(scene, name, path, [*xy, TABLE_OFFSET[2] + self.CUP_HALF_Z + 0.001],
+            self.cup_ents[name] = self._add(scene, name, path, [*xy, self.origin[2] + self.CUP_HALF_Z + 0.001],
                                             self.CUP_FLIPPED_QUAT)
         h = self.CUBE_HALF
-        self.cube_start = np.array([*np.asarray(placed[self.cover][0][:2]), TABLE_OFFSET[2] + h + 0.001])
+        self.cube_start = np.array([*np.asarray(placed[self.cover][0][:2]), self.origin[2] + h + 0.001])
         path = RA.composite_mjcf("cube", [((0, 0, 0), (1, 0, 0, 0), (h, h, h))], "WoodRed", density=1000.0)
         self.cube = self._add(scene, "cube", path, self.cube_start)
 
     def distance(self, scene):
-        return float(max(0.0, TABLE_OFFSET[2] + self.LIFT_HEIGHT - self.pose(self.cube)[2, 3]))
+        return float(max(0.0, self.origin[2] + self.LIFT_HEIGHT - self.pose(self.cube)[2, 3]))
 
     def score(self, scene):
         z = self.pose(self.cube)[2, 3]
-        checks = {"grasped": self.check_grasp(scene, self.cube), "lifted": z > TABLE_OFFSET[2] + self.LIFT_HEIGHT}
+        checks = {"grasped": self.check_grasp(scene, self.cube), "lifted": z > self.origin[2] + self.LIFT_HEIGHT}
         cup_xy = self.pose(self.cup_ents[self.cover])[:2, 3]
-        return result(checks, {"cover": self.cover, "cube_height": float(z - TABLE_OFFSET[2]),
+        return result(checks, {"cover": self.cover, "cube_height": float(z - self.origin[2]),
                                "cover_moved": float(np.linalg.norm(cup_xy - self.cube_start[:2])),
-                               "finger_opening": scene.finger_opening(),
+                               "finger_opening": scene.arms[0].finger_opening(),
                                "goal_reward": goal_reward(self.distance(scene))})
 
 
@@ -175,11 +182,11 @@ class CanInBin(GuavaRigidTask):
         return [(tuple(map(float, p)), tuple(map(float, q)), tuple(map(float, h))) for p, q, h in geoms]
 
     def build(self, scene, rng):
-        placed = RA.place([RA.Placeable.xml("can", "can.xml")], self.randomize, TABLE_OFFSET, rng)
+        origin = self.place_origin(scene)
+        placed = RA.place([RA.Placeable.xml("can", "can.xml")], self.randomize, origin, rng)
         pos, quat, _ = placed["can"]
         self.can = self._add(scene, "can", RA.object_mjcf("can.xml", "can"), pos, quat)
-        self.bin_start = np.array([rng.uniform(*self.BIN_X_RANGE), rng.uniform(*self.BIN_Y_RANGE),
-                                   TABLE_OFFSET[2] + self.BIN_SIZE[2] / 2])
+        self.bin_start = origin + [rng.uniform(*self.BIN_X_RANGE), rng.uniform(*self.BIN_Y_RANGE), self.BIN_SIZE[2] / 2]
         path = RA.composite_mjcf("bin", self.bin_geoms(), "WoodDark", density=5000.0, texrepeat="3 3")
         self.bin = self._add(scene, "bin_root", path, self.bin_start)
 
@@ -190,8 +197,10 @@ class CanInBin(GuavaRigidTask):
                        "held": self.check_grasp(scene, e)} for n, e in ents.items()}
         pairs = {tuple(sorted((a, b))) for a, ea in ents.items()
                  for b, eb in [*ents.items(), ("table", scene.table)] if a != b and self.check_contact(ea, eb)}
-        return {"objects": objects, "contacts": [list(p) for p in sorted(pairs)], "table_xyz": TABLE_OFFSET.tolist(),
-                "table_half_xy": TABLE_HALF_XY.tolist()}
+        rig = scene.rig
+        return {"objects": objects, "contacts": [list(p) for p in sorted(pairs)],
+                "table_xyz": [*map(float, rig.table_center), float(rig.table_top_z)],
+                "table_half_xy": [float(h) for h in rig.table_half[:2]]}
 
     def distance(self, scene):
         return float(np.linalg.norm(self.pose(self.can)[:3, 3] - self.pose(self.bin)[:3, 3]))
@@ -199,7 +208,8 @@ class CanInBin(GuavaRigidTask):
     def score(self, scene):
         s = can_in_bin_score(self.snapshot(scene))
         offset = self.pose(self.can)[:3, 3] - self.pose(self.bin)[:3, 3]
-        s["metrics"].update({"can_minus_bin": offset.round(4).tolist(), "finger_opening": scene.finger_opening(),
+        s["metrics"].update({"can_minus_bin": offset.round(4).tolist(),
+                             "finger_opening": scene.arms[0].finger_opening(),
                              "goal_reward": goal_reward(self.distance(scene))})
         return s
 
