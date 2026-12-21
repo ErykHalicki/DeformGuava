@@ -1,10 +1,11 @@
 """Export evaluation episodes as a model-agnostic ShareGPT dataset: data.jsonl plus the observation images.
 
 Each record is the conversation exactly as the teacher saw and wrote it: the system prompt, the initial observation
-(task, tool list, gripper), every reply verbatim, and the tool feedback after it. Observations carry their image as a
-leading <image> marker. A reply's native reasoning summary, when the provider returned one, is kept beside the reply
-in ``reasoning`` and was never part of the model's context. Student-specific formats (Qwen native, ms-swift) are
-built from this by the adapters in deform_guava.train.students.
+(task, tool list, gripper; or for the code harness the directive, arms and camera views), every reply verbatim, and
+the feedback after it. Observations carry their images as leading <image> markers. A reply's native reasoning
+summary, when the provider returned one, is kept beside the reply in ``reasoning`` and was never part of the model's
+context. Student-specific formats (Qwen native, ms-swift) are built from this by the adapters in
+deform_guava.train.students.
 
     python -m deform_guava.train.export outputs/guava/<run> --out outputs/datasets/<name>
 """
@@ -80,7 +81,9 @@ def record(result_path: Path, out: Path, prefix: str) -> dict:
         "provider": next(((r.get("response_audit") or {}).get("provider") for r in responses
                           if (r.get("response_audit") or {}).get("provider")), None),
         "prompt": Path(protocol["prompt"]).name if protocol.get("prompt") else None,
-        "coordinate_frame": "table_aligned", "cost_usd": round(cost, 6), "source": str(folder),
+        "harness": protocol.get("harness", "guava"),
+        "coordinate_frame": "arm_base" if protocol.get("harness") == "code" else "table_aligned",
+        "cost_usd": round(cost, 6), "source": str(folder),
     }
     return {"id": prefix, "system": messages[0]["content"], "conversations": conversations, "images": images,
             "metadata": metadata}

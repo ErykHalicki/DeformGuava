@@ -16,6 +16,20 @@ class SAM3Solver:
         except Exception:
             return False
 
+    def instances(self, prompt: str, rgb: np.ndarray, top_k: int = 8) -> list[tuple[float, np.ndarray]]:
+        """(score, boolean H×W mask) of up to ``top_k`` instances matching the prompt, best first."""
+        import base64, io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.fromarray(rgb).save(buf, format="PNG")
+        resp = requests.post(
+            f"{self.url}/segment",
+            json={"image_b64": base64.b64encode(buf.getvalue()).decode(), "text_prompt": prompt, "top_k": top_k},
+            timeout=30.0,
+        )
+        resp.raise_for_status()
+        return [(float(m.get("score", 0.0)), np.array(m["mask"], dtype=bool)) for m in resp.json().get("masks", [])]
+
     def get_mask(self, prompt: str, rgb: np.ndarray) -> np.ndarray:
         """Return the best boolean mask (H×W) for the given text prompt."""
         import base64, io

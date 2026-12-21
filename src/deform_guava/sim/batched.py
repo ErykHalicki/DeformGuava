@@ -496,10 +496,10 @@ class BatchCore:
                 self.cameras[i][key] = scene.gs.add_camera(**genesis_camera(self.cam_poses[key.split("/")[0]], res),
                                                            env_idx=i)
         scene.gs.build(n_envs=self.B)
-        for cams in self.cameras:
-            scene.attach_cameras(cams, self.cam_poses)
         scene.add_backdrop()
         scene.bind_arms()
+        for cams in self.cameras:
+            scene.attach_cameras(cams, self.cam_poses)
         self.template_poses = {}
         for k, rec in enumerate(self.records_template):
             ent = self.entities[k]

@@ -1,9 +1,10 @@
 """Run evaluation trials of one task on the envs of a single batched Genesis scene.
 
-Each trial runs the episode loop of deform_guava.eval.run in its own thread on one env; the scene steps when every
-running episode has submitted an action or is waiting on a model server (waiting envs hold their last target). --mode
-picks how VLM decisions are scheduled (see --help). Outputs are OUT/<task>/trial_XX/{log.txt,exit,run/...}, trial k
-uses seed k, and trials are claimed by mkdir, so several processes (one per GPU) can share a task's trials.
+Each trial runs the episode loop of deform_guava.eval.run (either harness) in its own thread on one env; the scene
+steps when every running episode has submitted an action or is waiting on a model server or, with the code harness,
+on its sandbox (waiting envs hold their last target). --mode picks how VLM decisions are scheduled (see --help).
+Outputs are OUT/<task>/trial_XX/{log.txt,exit,run/...}, trial k uses seed k, and trials are claimed by mkdir, so
+several processes (one per GPU) can share a task's trials.
 Tasks that cannot share a scene (IPC cloth) fall back to one deform_guava.eval.run process per trial, B at a time.
 
     PYOPENGL_PLATFORM=egl python -m deform_guava.eval.batch --task genesis_separate_ropes --trials 10 --batch 5 \
@@ -31,9 +32,10 @@ import requests
 
 import deform_guava.agent.perception.sam3 as sam3
 from deform_guava import REPO
-from deform_guava.agent.engine.episode import run_episode, write
+from deform_guava.agent.engine.episode import write
 from deform_guava.eval.models import model_client
-from deform_guava.eval.run import add_eval_arguments, make_engine, protocol, task_config
+from deform_guava.eval.run import (EPISODES, add_eval_arguments, cameras, check_arguments, make_engine, protocol,
+                                   system_prompt, task_config)
 from deform_guava.sim.batched import BatchCore, GpuMemSampler, NotBatchable, batchable, cpu_backend
 from deform_guava.sim.tasks import TASKS
 
@@ -91,7 +93,7 @@ def claim(task_dir: Path, k: int) -> Path | None:
 
 
 def run_batched(a, trials, task_dir: Path):
-    prompt = a.system_prompt.read_text()
+    prompt = system_prompt(a)
     cfg = task_config(a.task, a.camera, a.size, a.sam3_url, a.video_size, a.backdrop)
     tag = str(os.getpid())
     effective = task_dir / f"batch_{tag}_effective-config.yaml"
@@ -102,13 +104,13 @@ def run_batched(a, trials, task_dir: Path):
     B = min(a.batch, len(trials))
     mem = GpuMemSampler()
     t = time.time()
-    core = BatchCore(a.task, trials[:B], cameras=[a.camera], cam_size=(a.size, a.size),
+    core = BatchCore(a.task, trials[:B], cameras=cameras(a), cam_size=(a.size, a.size),
                      pause_while_thinking=a.mode == "exact", lockstep=a.mode == "lockstep", layout_seeds=trials,
                      video_size=a.video_size, backdrop=a.backdrop)
     build_s = time.time() - t
 
     sam3.requests = _IORequests(core)
-    engines = [make_engine(a, cfg, prompt, env=env) for env in core.envs]
+    engines = [make_engine(a, cfg, prompt, env=env, idle=core.io) for env in core.envs]
     if a.oracle:
         from deform_guava.demos.oracle import OracleClient
 
@@ -131,7 +133,7 @@ def run_batched(a, trials, task_dir: Path):
                     t0 = time.time()
                     engine = engines[env.i]
                     vlm = io_client(OracleClient(engine, a.task, a.model) if a.oracle else client, core)
-                    r = run_episode(engine, vlm, 0, root, k)
+                    r = EPISODES[a.harness](engine, vlm, 0, root, k)
                     r["wall_seconds"] = time.time() - t0
                     r["batch_env"] = env.i
                     write(root / "summary.json", [r])
@@ -165,13 +167,15 @@ def run_pool(a, trials, task_dir: Path, cores=None):
     free = queue.Queue()
     for c in cores or ():
         free.put(c)
-    passthrough = ["--model", a.model, "--sam3-url", a.sam3_url, "--system-prompt",
-                   str(a.system_prompt), "--camera", a.camera, "--size", str(a.size), "--backdrop", a.backdrop,
+    passthrough = ["--harness", a.harness, "--model", a.model, "--sam3-url", a.sam3_url,
+                   "--camera", a.camera, "--size", str(a.size), "--backdrop", a.backdrop,
                    "--max-actions",
                    str(a.max_actions), "--max-decisions", str(a.max_decisions), "--settle", str(a.settle),
                    "--video-fps", str(a.video_fps)] + (["--record-video"] if a.record_video else []) + \
         (["--oracle"] if a.oracle else []) + (["--video-size", str(a.video_size)] if a.video_size else []) + \
         (["--native-tools"] if a.native_tools else []) + (["--sampling", a.sampling] if a.sampling else []) + \
+        (["--system-prompt", str(a.system_prompt)] if a.system_prompt else []) + \
+        (["--cameras", *a.cameras] if a.cameras else []) + \
         [x for flag, v in (("--vlm-url", a.vlm_url), ("--provider", a.provider), ("--api-key-env", a.api_key_env),
                                     ("--reasoning-effort", a.reasoning_effort), ("--pin-provider", a.pin_provider)) if v
          for x in (flag, v)]
@@ -224,6 +228,7 @@ def main():
                          "of this process's affinity, --batch at a time (--pool-procs for tasks that cannot batch); "
                          "cameras still render on the visible GPU. Tasks with particles run as without it")
     a = ap.parse_args()
+    check_arguments(a)
     if a.cpu:
         cpu_backend(a.task)
     task_dir = a.output_dir / a.task

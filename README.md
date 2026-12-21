@@ -91,3 +91,14 @@ Then evaluate a model, summarize the run and export it as a dataset:
 .venv/bin/python -m deform_guava.eval.results outputs/guava/<run>
 .venv/bin/python -m deform_guava.train.export outputs/guava/<run> --out outputs/datasets/<name>
 ```
+
+Two harnesses drive the model, picked by `eval: {harness: guava | code}` in a layout or `--harness` on
+`deform_guava.eval.run` and `deform_guava.eval.batch`; both share the env setup, scoring, run folders and export.
+`guava` (the default) is the tool-calling harness above, on the rig's first arm. `code` (`deform_guava.agent.code`)
+has the model reply with an intent and a block of Python, run in a persistent namespace in a child process. The
+namespace holds one object per arm of the task's own rig (`arm` on the Franka, `left` and `right` on the YAM pair)
+with joint, end-effector and gripper motion planned through the URDF kinematics, renderer depth and point clouds,
+camera projection, SAM3 `locate`/`segment` and drawing, plus `show` and `done`. The model sees the layout camera and
+the rig's wrist cameras (`eval: {cameras: [...]}` overrides them). Motion blocks only in simulated time, so in a
+batched scene an episode waiting on its code or its model holds its arm while the others keep stepping; tasks that
+cannot batch run one process per trial as with guava. `--sam3-url none` runs it without SAM3.

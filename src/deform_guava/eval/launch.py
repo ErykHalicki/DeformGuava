@@ -1,4 +1,4 @@
-"""Run a guava evaluation from a placement layout: model servers and batched sim workers on the GPUs the layout names.
+"""Run an evaluation from a placement layout: model servers and batched sim workers on the GPUs the layout names.
 
     python -m deform_guava.eval.launch configs/layouts/example.yaml
 
@@ -6,10 +6,12 @@ Layout (YAML):
     out: outputs/guava/batch                 # OUT/<task>/trial_XX, read by deform_guava.eval.results
     tasks: {genesis_separate_ropes: 10, genesis_fold_tshirt: [0, 3]}   # a count, or a list of trial indices
     mode: auto                               # lockstep | free | exact; auto = lockstep when VLM and SAM3 swap a GPU
-    eval: {max_actions: 30, max_decisions: 30, record_video: true, camera: frontview, size: 512, settle: 20,
+    eval: {harness: guava,                   # guava (tool calls) | code (Python against every arm of the task's rig)
+           max_actions: 30, max_decisions: 30, record_video: true, camera: frontview, size: 512, settle: 20,
            video_size: 256, video_fps: 5,   # size: model camera; video_size: separate video camera (omit = reuse it)
            backdrop: auto,                   # HDRI behind the scene: auto = one per seed, a name pins it, none = plain room
-           oracle: false}                    # oracle: scripted tool calls from deform_guava.demos.oracle
+           cameras: [frontview, wrist],      # code harness: the cameras the model sees (omit = camera + wrist ones)
+           oracle: false}                    # oracle: scripted tool calls from deform_guava.demos.oracle (guava)
     sim:                                     # one batched sim process per entry (device: cpu for logic tests)
       - {device: 0, n_envs: 6, pool_procs: 1}         # pool_procs: eval.run processes for tasks that cannot batch
       - {device: 1, worlds: cpu, n_envs: 8}           # worlds: cpu = n_envs single-core CPU worlds, one per trial,
@@ -210,7 +212,8 @@ def main():
           f"mode {mode}", flush=True)
 
     ev = layout.get("eval", {})
-    common = ["--mode", mode, "--vlm-url", vlm_url, "--sam3-url", sam3_url, "--model", vlm.get("model", DEFAULT_MODEL),
+    common = ["--harness", ev.get("harness", "guava"),
+              "--mode", mode, "--vlm-url", vlm_url, "--sam3-url", sam3_url, "--model", vlm.get("model", DEFAULT_MODEL),
               "--max-actions", str(ev.get("max_actions", 30)), "--max-decisions", str(ev.get("max_decisions", 30)),
               "--camera", ev.get("camera", "frontview"), "--size", str(ev.get("size", 512)),
               "--backdrop", ev.get("backdrop", "auto") or "none",
@@ -225,6 +228,8 @@ def main():
         (["--sampling", json.dumps(vlm["sampling"])] if vlm.get("sampling") else [])
     if "system_prompt" in ev:
         common += ["--system-prompt", ev["system_prompt"]]
+    if ev.get("cameras"):
+        common += ["--cameras", *ev["cameras"]]
     tasks = layout["tasks"]
     t0 = time.time()
 

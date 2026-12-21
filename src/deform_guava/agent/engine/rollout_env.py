@@ -77,6 +77,21 @@ def load_eval_config(source: str | Path | dict) -> CollectionConfig:
     return cfg
 
 
+def eval_env(cfg: CollectionConfig, rig: str | None = None, env=None):
+    """The env an evaluation engine drives: the configured task built on ``rig`` (the task's own rig when None), or
+    ``env`` (one env of a batched scene), set to the configured camera."""
+    from deform_guava.sim.env import make_genesis_env
+
+    cam = cfg.sim.camera
+    if env is None:
+        env = make_genesis_env(cfg.sim.task, rig=rig, cfg=cfg.sim, camera_width=cam.width, camera_height=cam.height,
+                               video_size=cam.video_size, backdrop=cfg.sim.backdrop)
+    else:
+        env.cfg = cfg.sim
+    env.set_camera(cam)
+    return env
+
+
 # ─────────────────────────────────────────────────────────────────────────── #
 # Helpers — image encode/save
 # ─────────────────────────────────────────────────────────────────────────── #
@@ -155,7 +170,6 @@ class RolloutEngine:
         from deform_guava.agent.robot.arm import RobotArm
         from deform_guava.agent.robot.ik import get_ik_solver
         from deform_guava.agent.perception import get_position_solver
-        from deform_guava.sim.env import make_genesis_env
 
         self.cfg = load_eval_config(task_config)
         if system_prompt is not None:
@@ -167,15 +181,7 @@ class RolloutEngine:
         self.initial_settle_steps = 0
         self.max_actions = self.max_decisions = 25
 
-        cam = self.cfg.sim.camera
-        if env is None:
-            env = make_genesis_env(self.cfg.sim.task, rig=RobotArm.RIG, cfg=self.cfg.sim, camera_width=cam.width,
-                                   camera_height=cam.height, video_size=cam.video_size,
-                                   backdrop=self.cfg.sim.backdrop)
-        else:
-            env.cfg = self.cfg.sim
-        env.set_camera(cam)
-        self.env = env
+        self.env = eval_env(self.cfg, rig=RobotArm.RIG, env=env)
         ik = get_ik_solver(self.cfg.robot, self.env)
         self.arm = RobotArm(self.env, ik, self.cfg.robot)
         # output_dir for SAM3/bbox debug is set per-episode via update_debug_dir;

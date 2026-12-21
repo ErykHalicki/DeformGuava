@@ -10,7 +10,7 @@ from deform_guava.sim.yam import YAM_ARM
 def test_chain_matches_genesis(n=20):
     import genesis as gs
 
-    ensure_init("64")
+    ensure_init(SimSettings().precision)
     rng = np.random.default_rng(0)
     for arm in (FRANKA_ARM, YAM_ARM):
         scene = gs.Scene(show_viewer=False)
