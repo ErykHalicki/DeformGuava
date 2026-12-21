@@ -15,6 +15,7 @@ import numpy as np
 from . import backdrop as B
 from .camera import CameraPose, MountedCamera, intrinsics, pose_cv_base
 from .kinematics import mat_to_wxyz
+from .nyx import Nyx
 from .rig import RIGS
 from .scene import GenesisScene
 from .tasks.base import InitialRobot, Task
@@ -64,7 +65,7 @@ class GenesisTaskEnv:
 
 class GenesisRoboEnv:
     def __init__(self, task: Task, cfg=None, camera_width: int = 640, camera_height: int = 480, render: bool = True,
-                 video_size: int | None = None, backdrop: str | None = "auto"):
+                 video_size: int | None = None, backdrop: str | None = "auto", nyx: Nyx | None = None):
         self.task = task
         self.rig = RIGS[task.rig]
         self.cfg = cfg if cfg is not None else SimpleNamespace(task=task.name, camera=SimpleNamespace(name="frontview"))
@@ -76,6 +77,7 @@ class GenesisRoboEnv:
         self._cam_name = self.cfg.camera.name
         self.render_enabled = render
         self.backdrop = backdrop
+        self.nyx = nyx
         self._gripper_fraction = 1.0
         self._current_joints = np.zeros(7)
         self._sim_steps = 0
@@ -92,7 +94,7 @@ class GenesisRoboEnv:
         rng = np.random.default_rng(seed)
         scene = GenesisScene(self.task.sim_settings(), self.rig, self._cameras, self._cam_size, self.render_enabled,
                              self._video_size,
-                             backdrop=B.choose(self.backdrop, seed) if self.render_enabled else None)
+                             backdrop=B.choose(self.backdrop, seed) if self.render_enabled else None, nyx=self.nyx)
         self.task.build(scene, rng)
         scene.build()
         init = self.task.initial_robot(scene, rng)

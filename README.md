@@ -65,6 +65,25 @@ the demo and evaluation scripts, `make_genesis_env(task, backdrop=<name>)` or `e
 pins one (the start of a file name there, e.g. `MR_INT-004`, or a path to an equirectangular `.hdr` file), and
 `none` keeps the plain room. Environments batched in one scene share the backdrop of their first seed.
 
+### Path-traced renders (Nyx)
+
+Genesis's [Nyx](https://github.com/Genesis-Embodied-AI/gs-nyx-plugin) plugin path traces the recorded views instead
+of rasterizing them. It needs an older numpy than the simulator, so it lives in its own environment, from the `nyx`
+dependency group (the plugin is pinned to a fork ported to Genesis 1.5):
+
+```
+UV_PROJECT_ENVIRONMENT=.venv-nyx uv sync --no-default-groups --group nyx --group ipc
+PYOPENGL_PLATFORM=egl .venv-nyx/bin/python scripts/render_demos.py --tasks genesis_cube_stack_reverse --renderer nyx
+```
+
+This writes `<task>_closeup_nyx.mp4` and `<task>_nyx.json`, which records the render settings, the median render time
+per frame and the peak GPU memory. `--spp` (32), `--tonemap` (`neutral`, `aces` or `reinhard`), `--exposure` (stops)
+and `--no-denoise` set the tracer. The scene is lit by its backdrop HDRI alone, so Nyx needs the panoramas above. It
+exports the robots, the table with its planks, rigid objects, rope tubes, the IPC cloth and the reconstructed liquid
+surface, which renders opaque. In code, `make_genesis_env(task, nyx=Nyx(...))` (`deform_guava.sim.nyx`) traces the
+cameras in `Nyx.cameras` (all by default); depth still comes from the rasterizer. Nyx writes its scene export under
+`__nyx_cache__/` in the working directory.
+
 Then evaluate a model, summarize the run and export it as a dataset:
 
 ```

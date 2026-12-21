@@ -267,7 +267,7 @@ class SceneView(GenesisScene):
         arm.left_finger = EnvLink(core, i, real.left_finger)
         arm.right_finger = EnvLink(core, i, real.right_finger)
         self.table = EnvLink(core, i, core.scene.table)
-        self.cameras = core.cameras[i]
+        self.cameras, self.traced = core.cameras[i], {}
         q, n = core.q_cache[i], arm.n
         arm.q = q.copy()
         self.arm_cmd, self.finger_cmd = q[:n].copy(), ("pos", q[n:].copy())

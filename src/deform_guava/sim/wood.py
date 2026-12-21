@@ -2,14 +2,19 @@
 
 The model's plank top is cut out of its texture atlas and laid on every face of a box at the model's own scale,
 tiling where a face is larger than it, with the grain along a chosen axis, so a table of any size keeps the same
-planks. The rasterizer decodes base colour textures from sRGB itself, so the JPEG goes in as it is."""
+planks. The rasterizer decodes base colour textures from sRGB itself, so the JPEG's pixels go in as they are, through
+a cached PNG of the cut-out that renderers reading textures from files can load."""
 from __future__ import annotations
 
+import hashlib
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import trimesh
+from deform_guava import CACHE
+
+from .geometry import write_once
 
 TEXTURE = Path(__file__).resolve().parent / "assets" / "textures" / "wooden_table_02_diff_2k.jpg"
 PLANKS = (0.011, 0.641, 0.606, 0.995)
@@ -57,7 +62,17 @@ def mesh(boxes: list[trimesh.Trimesh], grain: int) -> trimesh.Trimesh:
     return trimesh.Trimesh(v, np.arange(len(v)).reshape(-1, 3), visual=visual, process=False)
 
 
+def texture() -> Path:
+    """The plank top of ``planks`` as a PNG in the cache."""
+    from PIL import Image
+
+    crop = planks()[0]
+    tag = hashlib.sha1(crop.tobytes()).hexdigest()[:16]
+    path = CACHE / "textures" / f"{TEXTURE.stem}_planks_{tag}.png"
+    return write_once(path, lambda tmp: Image.fromarray(crop).save(tmp))
+
+
 def surface():
     import genesis as gs
 
-    return gs.surfaces.Rough(diffuse_texture=gs.textures.ImageTexture(image_array=planks()[0]), roughness=0.7)
+    return gs.surfaces.Rough(diffuse_texture=gs.textures.ImageTexture(image_path=str(texture())), roughness=0.7)

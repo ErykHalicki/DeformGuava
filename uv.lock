@@ -13,6 +13,18 @@ conflicts = [[
 ], [
     { package = "deform-guava", group = "sam3" },
     { package = "deform-guava", group = "vlm" },
+], [
+    { package = "deform-guava", group = "nyx" },
+    { package = "deform-guava", group = "sam3" },
+    { package = "deform-guava", group = "sim" },
+    { package = "deform-guava", group = "vlm" },
+], [
+    { package = "deform-guava", group = "nyx" },
+    { package = "deform-guava", group = "sam3" },
+    { package = "deform-guava", group = "vlm" },
+], [
+    { package = "deform-guava", group = "nyx" },
+    { package = "deform-guava", group = "sam3" },
 ]]
 
 [manifest]
@@ -126,7 +138,8 @@ name = "coacd"
 version = "1.0.14"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/7c/ec7edfc77c48fe97434ae813eca7614103289105bb546952ed9a0a266ce8/coacd-1.0.14-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:6c135b717af096523bbebf1fd8d326e8950c024237fe9806ad46dedd8b4c31f0", size = 2651838, upload-time = "2026-08-28T21:53:34.776Z" },
@@ -149,7 +162,7 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/58/01/1253e6698a07380cd31a736d248a3f2a50a7c88779a1813da27503cadc2a/contourpy-1.3.3.tar.gz", hash = "sha256:083e12155b210502d0bca491432bb04d56dc3432f95a979b429f2848c3dbe880", size = 13466174, upload-time = "2025-07-26T12:03:12.549Z" }
 wheels = [
@@ -165,7 +178,8 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/83/5a/a55177dd22553a277388e8a1b3220e92de91bacb28356cdc73caa240121d/contourpy-1.4.0.tar.gz", hash = "sha256:20156f5a1ac4f8ce02656e39a61e82164a3d359796dc8026f75b062783d500e1", size = 13323726, upload-time = "2026-09-11T19:05:05.808Z" }
 wheels = [
@@ -259,19 +273,36 @@ name = "deform-guava"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm')" },
     { name = "pillow" },
     { name = "pyyaml" },
     { name = "requests" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or extra != 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm')" },
     { name = "tyro" },
 ]
 
 [package.dev-dependencies]
 ipc = [
     { name = "pyuipc" },
+]
+nyx = [
+    { name = "fastapi" },
+    { name = "genesis-world" },
+    { name = "gs-nyx" },
+    { name = "gs-nyx-plugin" },
+    { name = "httpx" },
+    { name = "huggingface-hub" },
+    { name = "imageio", extra = ["ffmpeg"], marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "openai" },
+    { name = "pybullet" },
+    { name = "pyopengl" },
+    { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" } },
+    { name = "trimesh" },
+    { name = "uvicorn", extra = ["standard"], marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "viser" },
 ]
 sam3 = [
     { name = "einops" },
@@ -283,20 +314,20 @@ sam3 = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" } },
     { name = "torch", version = "2.9.1", source = { registry = "https://pypi.org/simple" } },
     { name = "torchvision", version = "0.24.1", source = { registry = "https://pypi.org/simple" } },
-    { name = "uvicorn", extra = ["standard"], marker = "extra == 'group-12-deform-guava-sam3'" },
+    { name = "uvicorn", extra = ["standard"], marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sim = [
     { name = "fastapi" },
     { name = "genesis-world" },
     { name = "httpx" },
     { name = "huggingface-hub" },
-    { name = "imageio", extra = ["ffmpeg"], marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm')" },
+    { name = "imageio", extra = ["ffmpeg"], marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "openai" },
     { name = "pybullet" },
     { name = "pyopengl" },
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" } },
     { name = "trimesh" },
-    { name = "uvicorn", extra = ["standard"], marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm')" },
+    { name = "uvicorn", extra = ["standard"], marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "viser" },
 ]
 vlm = [
@@ -321,6 +352,22 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 ipc = [{ name = "pyuipc", specifier = "==0.0.30" }]
+nyx = [
+    { name = "fastapi" },
+    { name = "genesis-world", editable = "third_party/genesis-world" },
+    { name = "gs-nyx", specifier = "==0.1.9" },
+    { name = "gs-nyx-plugin", git = "https://github.com/ErykHalicki/gs-nyx-plugin?rev=f86c066b19909637c8412546f8e52136cdf6bd88" },
+    { name = "httpx" },
+    { name = "huggingface-hub" },
+    { name = "imageio", extras = ["ffmpeg"] },
+    { name = "openai", specifier = ">=2.33.0" },
+    { name = "pybullet", specifier = ">=3.2.7" },
+    { name = "pyopengl", specifier = ">=3.1.7" },
+    { name = "torch", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cu126", conflict = { package = "deform-guava", group = "nyx" } },
+    { name = "trimesh", specifier = ">=5.0.0" },
+    { name = "uvicorn", extras = ["standard"] },
+    { name = "viser", specifier = ">=0.2.0" },
+]
 sam3 = [
     { name = "einops" },
     { name = "fastapi" },
@@ -411,7 +458,8 @@ name = "fast-simplification"
 version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f3/0a/b943887803aefecd01d30cd150bd2a6f03d90b96886e3befdcc5d4276c98/fast_simplification-0.2.0.tar.gz", hash = "sha256:ed02ea6f4968ec98f963f2d3665dbafd0297ec12aea9e4d0a87c4b3c14d608a8", size = 31865, upload-time = "2026-08-12T19:53:50.49Z" }
 wheels = [
@@ -511,7 +559,8 @@ dependencies = [
     { name = "libigl" },
     { name = "mujoco" },
     { name = "numba" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "opencv-python" },
     { name = "openexr" },
     { name = "pillow" },
@@ -623,6 +672,28 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/06/e3/b8daad98c6f859aefd38f0ac85fb778b8ecacf84d976b4de64198c953f7f/gs_madrona-0.0.10-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8a183a99d980ab3fff676c9d71ba61c2255b96ed301f579c40b7504e6c1c973b", size = 37599063, upload-time = "2026-07-23T15:58:26.103Z" },
+]
+
+[[package]]
+name = "gs-nyx"
+version = "0.1.9"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" } },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/db/b4/d03718d8a7b388657b5a50e6369e31c95064aec7b30deb055ca1138ea42d/gs_nyx-0.1.9-cp312-abi3-manylinux_2_34_x86_64.manylinux_2_35_x86_64.whl", hash = "sha256:4da29f2280bf8c5dc205f3c724f728fb3ad9767ccd63552af149fbed0076f0ba", size = 95067996, upload-time = "2026-10-23T05:33:03.132Z" },
+]
+
+[[package]]
+name = "gs-nyx-plugin"
+version = "0.1.10+genesis1.5"
+source = { git = "https://github.com/ErykHalicki/gs-nyx-plugin?rev=f86c066b19909637c8412546f8e52136cdf6bd88#f86c066b19909637c8412546f8e52136cdf6bd88" }
+dependencies = [
+    { name = "genesis-world" },
+    { name = "gs-nyx" },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "pydantic" },
 ]
 
 [[package]]
@@ -745,7 +816,8 @@ name = "imageio"
 version = "2.38.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "pillow" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f1/be/027f866037034c8ccc1791a3df6d630d2e454233f7ba09fbff76ce5aed81/imageio-2.38.2.tar.gz", hash = "sha256:62e338ea5c19a5547521b3b590a8a9ed1177e5d6c3fd1df076029053eacc73ca", size = 404125, upload-time = "2026-11-16T08:43:45.488Z" }
@@ -830,7 +902,8 @@ name = "libigl"
 version = "2.6.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5c/41/8b04eb112af0579790af6a04f7d0ffc9be6827ce44e99495d30c6820e1fc/libigl-2.6.3.tar.gz", hash = "sha256:e2a3ff17b88cae728cb60ea63850131315bb661045a8642db73aea98c91486ab", size = 41273089, upload-time = "2026-09-01T02:47:31.393Z" }
@@ -886,13 +959,14 @@ name = "matplotlib"
 version = "3.11.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "contourpy", version = "1.3.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
-    { name = "contourpy", version = "1.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
+    { name = "contourpy", version = "1.3.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
+    { name = "contourpy", version = "1.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or extra != 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm')" },
     { name = "cycler" },
     { name = "fonttools" },
     { name = "kiwisolver" },
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm')" },
     { name = "packaging" },
     { name = "pillow" },
     { name = "pyparsing" },
@@ -940,7 +1014,8 @@ dependencies = [
     { name = "glfw" },
     { name = "mujoco-core" },
     { name = "mujoco-studio" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "pyopengl" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2b/8f/fd5a2f687a7215933894c026a7b5180442c0c63f0832d735f88a51244777/mujoco-4.1.0.tar.gz", hash = "sha256:a4e1bc9b979abaf090890cabb1456cfe6590586d0359e12c610813c6c1d1a079", size = 154890, upload-time = "2026-12-01T16:33:29.527Z" }
@@ -953,7 +1028,8 @@ name = "mujoco-core"
 version = "4.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/80/5e/b3eb11ce0b83990a817c250dbbb23ae52d52f29ae11ccb9bfe4e640c2f87/mujoco_core-4.1.0.tar.gz", hash = "sha256:5be81b551dbc497ef570cdf59595838a34ed4ab475544ac9578017fe49023f7c", size = 1916919, upload-time = "2026-12-01T16:32:01.986Z" }
 wheels = [
@@ -967,7 +1043,8 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mujoco-core" },
     { name = "mujoco-studio-wasm" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "websockets" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d2/fe/8f519600b9d0258cda1c1b6d3dca09b87cd6450a938a328fb887440b1fb2/mujoco_studio-4.1.0.tar.gz", hash = "sha256:10c42f9eeae272e72548ef925529d09f6fd28002fb8365f8f4b71554ff7c6d92", size = 435165, upload-time = "2026-12-01T16:33:08.874Z" }
@@ -1008,7 +1085,8 @@ version = "0.68.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "llvmlite" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0f/a4/a60b14d955b898ce00d815dfe14435ae3b30c1dd2587aa0a172e92310cf8/numba-0.68.1.tar.gz", hash = "sha256:9de461812470173a14eeb7e0bbd27c897dffe835402a33861166842fc5f6ea57", size = 2858572, upload-time = "2026-10-27T18:13:04.352Z" }
 wheels = [
@@ -1026,6 +1104,19 @@ sdist = { url = "https://files.pythonhosted.org/packages/65/6e/09db70a523a96d25e
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0f/50/de23fde84e45f5c4fda2488c759b69990fd4512387a8632860f3ac9cd225/numpy-1.26.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:675d61ffbfa78604709862923189bad94014bef562cc35cf61d3a07bba02a7ed", size = 17950613, upload-time = "2024-02-05T23:56:56.054Z" },
     { url = "https://files.pythonhosted.org/packages/76/8c/2ba3902e1a0fc1c74962ea9bb33a534bb05984ad7ff9515bf8d07527cadd/numpy-1.26.4-cp312-cp312-musllinux_1_1_x86_64.whl", hash = "sha256:1dda2e7b4ec9dd512f84935c5f126c8bd8b9f2fc001e9f54af255e8c5f16b0e0", size = 17786643, upload-time = "2024-02-05T23:57:56.585Z" },
+]
+
+[[package]]
+name = "numpy"
+version = "2.3.5"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+]
+sdist = { url = "https://files.pythonhosted.org/packages/76/65/21b3bc86aac7b8f2862db1e808f1ea22b028e30a225a34a5ede9bf8678f2/numpy-2.3.5.tar.gz", hash = "sha256:784db1dcdab56bf0517743e746dfb0f885fc68d948aba86eeec2cba234bdf1c0", size = 20584950, upload-time = "2025-11-16T22:52:42.067Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b6/23/2a1b231b8ff672b4c450dac27164a8b2ca7d9b7144f9c02d2396518352eb/numpy-2.3.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0d8163f43acde9a73c2a33605353a4f1bc4798745a8b1d73183b28e5b435ae28", size = 16606086, upload-time = "2025-11-16T22:50:02.127Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/fa/dd48e225c46c819288148d9d060b047fd2a6fb1eb37eae25112ee4cb4453/numpy-2.3.5-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:b46b4ec24f7293f23adcd2d146960559aaf8020213de8ad1909dba6c013bf89c", size = 18542976, upload-time = "2025-11-16T22:50:07.557Z" },
 ]
 
 [[package]]
@@ -1122,8 +1213,8 @@ name = "nvidia-cudnn-cu12"
 version = "9.10.2.21"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", version = "12.6.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
-    { name = "nvidia-cublas-cu12", version = "12.8.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
+    { name = "nvidia-cublas-cu12", version = "12.6.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or extra != 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm')" },
+    { name = "nvidia-cublas-cu12", version = "12.8.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ba/51/e123d997aa098c61d029f76663dedbfb9bc8dcf8c60cbd6adbe42f76d049/nvidia_cudnn_cu12-9.10.2.21-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:949452be657fa16687d0930933f032835951ef0892b37d2d53824d1a84dc97a8", size = 706758467, upload-time = "2025-06-06T21:54:08.597Z" },
@@ -1384,7 +1475,8 @@ name = "opencv-python"
 version = "5.1.0.95"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/24/a2/97d6867da049747d3cd39ddddbe31d421eec42a2f4edadd2e20d5a84b1da/opencv_python-5.1.0.95.tar.gz", hash = "sha256:3d4a901a458e9503c92610f237850cfc970c66b3f1cc94f45f2942715280ebab", size = 83412736, upload-time = "2026-11-17T18:18:58.78Z" }
 wheels = [
@@ -1397,7 +1489,8 @@ name = "openexr"
 version = "3.5.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/fb/45/cdb862fc0ef17b4157bf7875bd3da254e0917afed5cd23a1590954b60039/openexr-3.5.5.tar.gz", hash = "sha256:af45cfbd6aedfbceedcbcb1bd5f1dd238750abbed7b648dfeab87328e8792105", size = 26316487, upload-time = "2026-11-23T01:16:03.429Z" }
 wheels = [
@@ -1455,8 +1548,9 @@ name = "polyscope"
 version = "2.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm')" },
     { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f5/dc/622c79b24104da8a8162d21e728e126cf86f8d44e9799d929e1a2ea4bf07/polyscope-2.6.1.tar.gz", hash = "sha256:f7806a951f8a16376adc431300e48f856808ee80ab5cb7597db055cbc3b6ab21", size = 16946275, upload-time = "2026-02-26T23:34:32.265Z" }
@@ -1517,7 +1611,8 @@ name = "pycollada"
 version = "0.9.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "python-dateutil" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5a/8d/52a5364a17eb96129962cae8d3ee7658775e085ad0ba38388684ad5944e9/pycollada-0.9.3.tar.gz", hash = "sha256:c34d6dcf0fe2eba5896f71c96d37a1c0fe1a61f08440fa0cfcec3dc2895d3302", size = 110826, upload-time = "2026-01-24T15:45:23.625Z" }
@@ -1568,7 +1663,8 @@ name = "pygel3d"
 version = "0.8.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "plotly" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" } },
 ]
@@ -1613,7 +1709,8 @@ name = "pymeshlab"
 version = "2025.7.post1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a3/4c/b0b1b5ad425acd80abcff4632f0241ca490c52ef9c48013d71f573680a2a/pymeshlab-2025.7.post1-cp312-cp312-manylinux_2_35_x86_64.whl", hash = "sha256:bc453d89b114671affc747991a939b257d2320b71885b31213190c64081f5c35", size = 106530409, upload-time = "2026-01-30T08:41:05.155Z" },
@@ -1642,7 +1739,8 @@ name = "pysplashsurf"
 version = "0.14.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5b/81/593dc9e96cde1932316f1b3dc1c1fc7300f4ff6de3f38b94562a855be800/pysplashsurf-0.14.2.0.tar.gz", hash = "sha256:d51dcec070df6ee69212683c9e1f457492ad1d9e88c6afb6bd35a70a7606c00f", size = 486077, upload-time = "2026-11-30T19:28:16.499Z" }
 wheels = [
@@ -1677,8 +1775,9 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "huggingface-hub" },
     { name = "matplotlib" },
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm')" },
     { name = "polyscope" },
 ]
 wheels = [
@@ -1703,7 +1802,8 @@ dependencies = [
     { name = "cffi" },
     { name = "colorama" },
     { name = "dill" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "pydantic" },
     { name = "rich" },
     { name = "setuptools" },
@@ -1840,7 +1940,8 @@ dependencies = [
     { name = "imageio" },
     { name = "lazy-loader" },
     { name = "networkx" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "packaging" },
     { name = "pillow" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" } },
@@ -1860,7 +1961,7 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3'" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7a/97/5a3609c4f8d58b039179648e62dd220f89864f56f7357f5d4f45c29eb2cc/scipy-1.17.1.tar.gz", hash = "sha256:95d8e012d8cb8816c226aef832200b1d45109ed4464303e997c5b13122b297c0", size = 30573822, upload-time = "2026-02-23T00:26:24.851Z" }
 wheels = [
@@ -1876,7 +1977,8 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sim') or (extra != 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7e/74/66de6258867beb2ef08f35f9f2ac017a52cacd5081714d239ff1a442d458/scipy-1.18.1.tar.gz", hash = "sha256:52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307", size = 30781235, upload-time = "2026-08-21T23:28:50.599Z" }
 wheels = [
@@ -1950,7 +2052,8 @@ name = "tetgen"
 version = "0.8.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/af/b6/bd320925cc4127c6f838c9127fdb0b2292147286500489d5ba6aac5d34e1/tetgen-0.8.4.tar.gz", hash = "sha256:b6ca979ccecf43ddc0d31fa4f5a05da3cfeb4ab0705b8128530745bbab38bb86", size = 827105, upload-time = "2026-05-04T17:34:07.274Z" }
 wheels = [
@@ -1962,7 +2065,8 @@ name = "tifffile"
 version = "2026.11.26"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d1/d7/d1f14418e759dca772b49c3fbc9319d686cb1bdb26b2326896600ecd4a7d/tifffile-2026.11.26.tar.gz", hash = "sha256:1ae33db235b269809a1e18e123fbaf19aca8adfbc624b92ab10e83d15b0f12a0", size = 462559, upload-time = "2026-11-27T02:01:19.779Z" }
 wheels = [
@@ -2043,7 +2147,7 @@ resolution-markers = [
 ]
 dependencies = [
     { name = "cuda-bindings" },
-    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvrtc", "nvtx"], marker = "extra == 'group-12-deform-guava-sim' or extra == 'group-12-deform-guava-vlm' or extra != 'group-12-deform-guava-sam3'" },
+    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvrtc", "nvtx"], marker = "extra == 'group-12-deform-guava-nyx' or extra != 'group-12-deform-guava-sam3' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm')" },
     { name = "filelock" },
     { name = "fsspec" },
     { name = "jinja2" },
@@ -2128,7 +2232,8 @@ name = "trimesh"
 version = "5.2.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/98/38/e6dfd38aec853a6699a1fd765c68d47fdacdb562761d80a5dd0cef85f6d1/trimesh-5.2.2.tar.gz", hash = "sha256:720b37ba1c72617c96fa1906cfd8beccd7abab808dbd63799d8600a0e95a891a", size = 894423, upload-time = "2026-11-22T02:23:11.48Z" }
 wheels = [
@@ -2299,7 +2404,8 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "imageio" },
     { name = "msgspec" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-nyx' or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-sim') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm') or (extra != 'group-12-deform-guava-sam3' and extra != 'group-12-deform-guava-sim' and extra != 'group-12-deform-guava-vlm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-12-deform-guava-sim' or (extra == 'group-12-deform-guava-nyx' and extra == 'group-12-deform-guava-sam3') or (extra == 'group-12-deform-guava-sam3' and extra == 'group-12-deform-guava-vlm') or (extra == 'group-12-deform-guava-nyx' and extra != 'group-12-deform-guava-sim' and extra == 'group-12-deform-guava-vlm')" },
     { name = "requests" },
     { name = "rich" },
     { name = "tqdm" },

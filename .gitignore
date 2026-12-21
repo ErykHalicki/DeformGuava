@@ -7,3 +7,4 @@ scratch/
 outputs/
 .cache/
 local/
+__nyx_cache__/

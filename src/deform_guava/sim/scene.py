@@ -21,6 +21,7 @@ from genesis.engine.solvers.rod_solver import RodEntity
 
 from . import backdrop as B
 from . import geometry as G
+from . import nyx as N
 from . import wood as W
 from .camera import CameraPose, MountedCamera, camera_sizes, genesis_camera
 from .kinematics import transform, wxyz_to_mat
@@ -246,13 +247,14 @@ class GenesisScene:
 
     def __init__(self, settings: SimSettings, rig: Rig, cameras: dict[str, CameraPose | MountedCamera],
                  cam_size=(640, 480), render=True, video_size: int | None = None, backdrop: str | None = None,
-                 wooden: bool | None = None):
+                 wooden: bool | None = None, nyx: N.Nyx | None = None):
         ensure_init(settings.precision)
         s = self.settings = settings
         self.backdrop = None if backdrop is None else B.load(backdrop)
         self.rig = rig
         self.arms = [Arm(self, spec) for spec in rig.arms]
         self.cam_poses = dict(cameras) if render else {}
+        self.nyx = nyx if render else None
         self.wooden = render if wooden is None else wooden
         self.cam_size = cam_size
         self.video_size = video_size
@@ -373,8 +375,10 @@ class GenesisScene:
         return ent
 
     def build(self):
+        sizes = camera_sizes(self.cam_poses, self.cam_size, self.video_size)
         self.cameras = {key: self.gs.add_camera(**genesis_camera(self.cam_poses[key.split("/")[0]], res))
-                        for key, res in camera_sizes(self.cam_poses, self.cam_size, self.video_size).items()}
+                        for key, res in sizes.items()}
+        self.traced = {} if self.nyx is None else N.add_cameras(self, sizes)
         self.gs.build()
         self.add_backdrop()
         self.bind_arms()
@@ -429,10 +433,13 @@ class GenesisScene:
         return p.at(self.link_pose(self.camera_link(p))) if isinstance(p, MountedCamera) else p
 
     def render(self, name: str, depth: bool = False):
+        traced = self.traced.get(name)
+        if traced is not None and not depth:
+            return N.read(traced)
         if isinstance(self.cam_poses[name.split("/")[0]], MountedCamera):
             self.cameras[name].move_to_attach()
         out = self.cameras[name].render(rgb=True, depth=depth)
-        rgb = to_np(out[0])
+        rgb = to_np(out[0]) if traced is None else N.read(traced)
         if not depth:
             return rgb
         return rgb, to_np(out[1]).astype(np.float32)

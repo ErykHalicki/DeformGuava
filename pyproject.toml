@@ -15,6 +15,10 @@ sim = [
     "viser>=0.2.0", "openai>=2.33.0", "pyopengl>=3.1.7", "fastapi", "uvicorn[standard]", "httpx",
 ]
 ipc = ["pyuipc==0.0.30"]
+nyx = [
+    { include-group = "sim" }, "gs-nyx==0.1.9",
+    "gs-nyx-plugin @ git+https://github.com/ErykHalicki/gs-nyx-plugin@f86c066b19909637c8412546f8e52136cdf6bd88",
+]
 vlm = ["torch==2.14.1", "torchvision==0.29.1", "transformers==5.17.0", "accelerate", "safetensors", "einops", "psutil"]
 sam3 = [
     "sam3", "torch==2.9.1", "torchvision==0.24.1", "numpy<2", "fastapi", "uvicorn[standard]", "einops",
@@ -23,14 +27,20 @@ sam3 = [
 
 [tool.uv]
 default-groups = ["sim"]
-conflicts = [[{ group = "sim" }, { group = "sam3" }], [{ group = "vlm" }, { group = "sam3" }]]
+conflicts = [
+    [{ group = "sim" }, { group = "sam3" }], [{ group = "vlm" }, { group = "sam3" }],
+    [{ group = "sim" }, { group = "nyx" }, { group = "sam3" }, { group = "vlm" }],
+]
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
 override-dependencies = ["nvidia-cuda-nvrtc-cu12>=12.8"]
 
 [tool.uv.sources]
 genesis-world = { path = "third_party/genesis-world", editable = true }
 sam3 = { path = "third_party/sam3", editable = true }
-torch = [{ index = "pytorch-cu126", group = "sim" }, { index = "pytorch-cu126", group = "vlm" }]
+torch = [
+    { index = "pytorch-cu126", group = "sim" }, { index = "pytorch-cu126", group = "vlm" },
+    { index = "pytorch-cu126", group = "nyx" },
+]
 torchvision = [{ index = "pytorch-cu126", group = "vlm" }]
 
 [[tool.uv.index]]
