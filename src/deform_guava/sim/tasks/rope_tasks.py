@@ -97,13 +97,16 @@ def ring_mjcf(tag: str, radius: float, tube: float, depth: float, n_seg: int = 3
 
 class RopeManipTask(Task):
     """Rope tasks solved by grasping the rope (friction between the fingers), moving it and releasing it. The fingers
-    squeeze the rope with a damped ``ROPE_GRIP_FORCE`` each, whatever the arm's finger gains."""
+    squeeze the rope with a damped ``ROPE_GRIP_FORCE`` each, whatever the arm's finger gains. The rope is elasto-plastic
+    like a real cable: bending a vertex by more than ``plastic_yield`` (turning angle per vertex) sets the excess, so a
+    laid bend keeps its shape on the table instead of springing straight."""
 
     rope_color = (0.85, 0.20, 0.15)
     rope_r = ROPE_R
     home = np.array([-0.05, 0.0, 0.20])
 
     stiffness_scale = 1.0
+    plastic_yield = 0.03
     max_speed = 2.0
 
     def sim_settings(self):
@@ -113,8 +116,8 @@ class RopeManipTask(Task):
     def material(self):
         a = (THIN_R / ROPE_R) ** 4 * self.stiffness_scale
         return RodMaterial(segment_radius=ROPE_R, segment_mass=0.003, K=1e5 * (THIN_R / ROPE_R) ** 2, E=5e4 * a,
-                           G=2.5e5 * a, plastic_yield=np.inf, use_inextensible=True, contact_damping_ratio=0.2,
-                           max_speed=self.max_speed)
+                           G=2.5e5 * a, plastic_yield=self.plastic_yield, use_inextensible=True,
+                           contact_damping_ratio=0.2, max_speed=self.max_speed)
 
     def _add_named_rope(self, scene: GenesisScene, name: str, path_xyz, color, material=None, n_verts=None):
         verts = resample(np.asarray(path_xyz, float), n_verts or self.n_verts)
