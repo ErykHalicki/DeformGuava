@@ -1,6 +1,8 @@
 """Run a task's scripted demo on B envs of one batched Genesis scene and report per-env scores and throughput.
 
     PYOPENGL_PLATFORM=egl python scripts/batch_demos.py --task genesis_separate_ropes --batch 4 --out outputs/demos/batch
+
+``--renderer nyx`` path traces the videos (``deform_guava.sim.nyx``, in the ``nyx`` environment).
 """
 from __future__ import annotations
 
@@ -13,8 +15,9 @@ import imageio.v2 as imageio
 import numpy as np
 
 from deform_guava.demos import demos
-from deform_guava.sim.batched import BatchCore, GpuMemSampler, cpu_backend
 from deform_guava.demos.scripted import Scripted
+from deform_guava.sim.batched import BatchCore, GpuMemSampler, cpu_backend
+from deform_guava.sim.nyx import TONEMAPS, Nyx
 
 
 def demo_job(name, seed, out, camera, fps, video):
@@ -49,6 +52,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--task", required=True)
     ap.add_argument("--batch", type=int, default=4)
+    ap.add_argument("--rig", help="run on another rig than the task's own (rig.RIGS)")
     ap.add_argument("--seeds", type=int, nargs="*")
     ap.add_argument("--camera", default="taskview")
     ap.add_argument("--width", type=int, default=640)
@@ -60,6 +64,9 @@ def main():
                          " the start of an HDRI file name (MR_INT-004), a .hdr path, or none")
     ap.add_argument("--out", default="outputs/demos/batch")
     ap.add_argument("--cpu", action="store_true", help="Genesis CPU backend (for logic tests)")
+    ap.add_argument("--renderer", choices=["rasterizer", "nyx"], default="rasterizer")
+    ap.add_argument("--spp", type=int, default=Nyx.spp, help="Nyx samples per pixel")
+    ap.add_argument("--tonemap", choices=sorted(TONEMAPS), default=Nyx.tonemap, help="Nyx tone mapper")
     a = ap.parse_args()
     if a.cpu:
         cpu_backend(a.task)
@@ -69,7 +76,8 @@ def main():
     mem = GpuMemSampler()
     t = time.time()
     core = BatchCore(a.task, seeds[:a.batch], cameras=[a.camera], cam_size=(a.width, a.height),
-                     render=not a.no_video, layout_seeds=seeds, backdrop=a.backdrop)
+                     render=not a.no_video, layout_seeds=seeds, backdrop=a.backdrop, rig=a.rig,
+                     nyx=Nyx(spp=a.spp, tonemap=a.tonemap) if a.renderer == "nyx" else None)
     build_s = time.time() - t
     t = time.time()
     results = core.run([demo_job(a.task, s, out, a.camera, a.fps, not a.no_video) for s in seeds])

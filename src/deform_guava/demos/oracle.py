@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from deform_guava.demos.rope_demos import (REACH_X, lay_waypoints, lift_grasp, path_yaw, rope_yaw, separate_plan,
-                                           wiring_path, wiring_start_yaw)
+from deform_guava.demos.rope_demos import (REACH_MARGIN, finger_reach, lay_waypoints, lift_grasp, path_yaw,
+                                           reach_mask, rope_yaw, separate_plan, wiring_path, wiring_start_yaw, zone_of)
 from deform_guava.demos.scripted import _axis_angle
 from deform_guava.sim.tasks import pour_mug as M
 
@@ -30,6 +30,11 @@ def eef(env):
 
 def down(env, yaw):
     return env.scene.arms[0].down_rotation(yaw)
+
+
+def window(env, xy, z=0.01):
+    """The first arm's yaw window (``Arm.yaw_window``) ``z`` above the table at ``xy``."""
+    return env.scene.arms[0].yaw_window(np.array([xy[0], xy[1], env.task.top + z]))
 
 
 def call(name, **args):
@@ -66,12 +71,11 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
     its zone and lay it along the zone by lowering it on a straight slope in short moves, the rope lying on top more
     often first (rope_demos.separate_plan); then, while the call budget lasts, drag any part left outside its zone
     back in."""
-    task, scene = env.task, env.scene
-    top, max_x = task.top, task.origin[0] + REACH_X
+    task, scene, rig = env.task, env.scene, env.rig
+    top = task.top
     n = task.n_verts
     seg = task.rope_len / (n - 1)
     other = {"red_rope": "blue_rope", "blue_rope": "red_rope"}
-    zones = {"red_rope": task.zone_red, "blue_rope": task.zone_blue}
     used = 0
 
     def tool(name, **args):
@@ -81,7 +85,12 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
 
     def grab(name, near=None):
         p = scene.positions(name)
-        g = lift_grasp(p, scene.positions(other[name]), max_x, near=near)
+        reach = reach_mask(rig, 0, p)
+        if not reach.any():
+            return None
+        arm = env.scene.arms[0]
+        g = lift_grasp(p, scene.positions(other[name]), reach, window(env, p[reach, :2].mean(0)),
+                       finger_reach(arm, arm.model.finger_max), near=near)
         if g is None:
             return None
         k, yaw = g
@@ -102,14 +111,14 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
             continue
         k, v = g
         hang = max(k, n - 1 - k) * seg
-        high, touch, legs = lay_waypoints(task, name, hang)
+        high, touch, legs = lay_waypoints(task, name, hang, rig.arms[0])
         slope = [touch + (legs[0] - touch) * i / lay_moves for i in range(1, lay_moves + 1)]
         yield tool("move", target_position=table(env, [v[0], v[1], high[2]]))
         for w in [high, touch] + slope + legs[1:]:
             yield tool("move", target_position=table(env, w))
         yield tool("release")
     for name in separate_plan(task, scene):
-        lo, hi = zones[name]
+        lo, hi = zone_of(task, name)
         while used + 6 <= budget:
             p = scene.positions(name)
             out = np.linalg.norm(p[:, :2] - np.clip(p[:, :2], lo, hi), axis=1)
@@ -120,7 +129,10 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
             g = yield from grab(name, near=int(np.clip(j, 3, n - 4)))
             if g is None:
                 break
-            to = np.minimum(g[1][:2] + shift, [max_x, np.inf])
+            to = g[1][:2] + shift
+            if not rig.reachable(to, 0, REACH_MARGIN):
+                yield tool("release")
+                break
             yield tool("move", target_position=table(env, [to[0], to[1], top + 0.02]))
             yield tool("release")
 
@@ -193,11 +205,12 @@ def wrap_post(env, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, n_way=13, grasp_z=
     task, scene = env.task, env.scene
     p = scene.positions("rope")
     k = int(round(g / float(np.mean(np.linalg.norm(np.diff(p, axis=0), axis=1)))))
-    path, _ = wiring_path(task, p, k, rl, wrap_deg, hug)
-    yaw = wiring_start_yaw(path, rope_yaw(p, k))
+    path, _ = wiring_path(task, p, k, rl, wrap_deg, hug, reach=finger_reach(env.scene.arms[0], task.rope_r))
+    w = window(env, p[k, :2])
+    yaw = wiring_start_yaw(path, rope_yaw(p, k, w), w)
     ys = [yaw]
     for i in range(len(path)):
-        ys.append(path_yaw(path, i, ys[-1]))
+        ys.append(path_yaw(path, i, ys[-1], window(env, path[i])))
     ys = ys[1:]
 
     def turn(y):

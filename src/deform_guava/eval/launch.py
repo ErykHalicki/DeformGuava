@@ -10,7 +10,8 @@ Layout (YAML):
            max_actions: 30, max_decisions: 30, record_video: true, camera: frontview, size: 512, settle: 20,
            video_size: 256, video_fps: 5,   # size: model camera; video_size: separate video camera (omit = reuse it)
            backdrop: auto,                   # HDRI behind the scene: auto = one per seed, a name pins it, none = plain room
-           cameras: [frontview, wrist],      # code harness: the cameras the model sees (omit = camera + wrist ones)
+           cameras: [frontview, left_wrist], # code harness: the cameras the model sees (omit = camera + wrist ones)
+           rig: franka,                      # code harness: the rig (omit = the task's own; guava runs on franka)
            oracle: false}                    # oracle: scripted tool calls from deform_guava.demos.oracle (guava)
     sim:                                     # one batched sim process per entry (device: cpu for logic tests)
       - {device: 0, n_envs: 6, pool_procs: 1}         # pool_procs: eval.run processes for tasks that cannot batch
@@ -230,6 +231,8 @@ def main():
         common += ["--system-prompt", ev["system_prompt"]]
     if ev.get("cameras"):
         common += ["--cameras", *ev["cameras"]]
+    if ev.get("rig"):
+        common += ["--rig", ev["rig"]]
     tasks = layout["tasks"]
     t0 = time.time()
 

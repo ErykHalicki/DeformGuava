@@ -39,26 +39,36 @@ them; a task names it in `Task.rig` and places its objects through `scene.rig` (
 linear_4310 grippers in RoboDojo's dual-arm layout: a 1.1 m x 1.4 m table with its top at 0.765 m, the bases 0.6 m
 apart and 0.15 m in from the near edge on 11 mm riser plates, a head camera and a wrist camera per arm.
 `bimanual_rig(...)` builds such a station from the arm model, base spacing, table size and height, risers and cameras.
-`genesis_fold_tshirt` runs on `bimanual_yam`, whose model is vendored from mujoco_menagerie in
-`src/deform_guava/sim/assets/yam`. `make_genesis_env(task, rig=...)` builds a task on another rig: every task builds
-and steps on both, and the scripted demos and the guava harness drive the rig's first arm.
+Every task runs on `bimanual_yam` by default, whose model is vendored from mujoco_menagerie in
+`src/deform_guava/sim/assets/yam`, and the video of each task comes from the rig's video camera.
+`make_genesis_env(task, rig=...)` builds a task on another rig: every task builds and steps on both. The scripted demos
+give each stroke to the arm with the most reach to spare over it (`Rig.arm_for`), sending the other arm home; an object
+no single arm reaches from start to goal is set down between the arms and handed on (can in bin, and cube stacking on
+some layouts), and the T-shirt fold drives both arms at once. Each grasp yaw stays inside the arm's yaw window
+(`Arm.yaw_window`, from its joint limits), and a scripted move holds short of a pose its arm cannot reach rather than
+swing towards it, and splits any step that would turn a joint faster than the joint speed limit, so the arm follows the
+plan instead of lagging behind it. The mug pour picks its arm, the way round of its pinch and how far to tilt by walking
+the arm's joints through the whole pour first (`demos.scripted.walk`), so on a rig whose arms cannot tip the mug over
+the bowl it pours only as far as they turn. The guava harness runs on `franka`, the arm it was built for.
 
 Each robot is one `ArmModel` (`FRANKA_ARM` in `sim/franka.py`, `YAM_ARM` in `sim/yam.py`): its URDF and links, TCP and
-end-effector frames, home pose, gains, gripper and wrist cameras, and how to load it into Genesis. Its kinematics come
-straight from the URDF through `sim/kinematics.py` (`Chain`: forward kinematics, Jacobian and bounded least-squares
-IK within the URDF's joint limits), which is numpy and scipy only, so the same code plans for a real arm. The Franka
-reads Genesis's `panda_bullet/panda.urdf` and the YAM `assets/yam/yam.urdf`, its arm chain converted from the MJCF.
-`scene.arms[i]` is the simulated arm (`ik`, `tcp_world`, `down_rotation`, `finger_opening`, ...), in world
-coordinates.
+end-effector frames, home pose, gains, gripper (with `finger_depth`, how far a finger's body reaches past its pad, which
+the rope demos keep clear of posts and the other rope) and wrist cameras, and how to load it into Genesis. Its
+kinematics come straight from the URDF through `sim/kinematics.py` (`Chain`: forward kinematics, Jacobian and bounded
+least-squares IK within the URDF's joint limits), which is numpy and scipy only, so the same code plans for a real arm.
+The Franka reads Genesis's `panda_bullet/panda.urdf` and the YAM `assets/yam/yam.urdf`, its arm chain converted from the
+MJCF. `scene.arms[i]` is the simulated arm (`ik`, `tcp_world`, `down_rotation`, `finger_opening`, ...), in world
+coordinates. The rope tasks squeeze the rope with the same damped force on every arm (`SimSettings.grip_spring`),
+whatever its finger gains.
 
 `--wrist right` (or `bottom`) tiles the rig's wrist camera views beside (or under) the main one, into
 `<task>_closeup_wrist.mp4`.
 
 Rendered scenes stand in an HDRI room on a wooden table. The six interior panoramas in
 `deform_guava.sim.backdrop.HDRIS` are dealt per seed (`photo_studio_loft_hall` for seed 0) and read from
-`.cache/assets/hdri`. They live in a private Hugging Face dataset of the DeformGuava organization; with access, `.venv/bin/python
-scripts/fetch_assets.py` downloads them at a pinned revision. Without them, scenes render in the plain room with a
-warning. The table wears the plank texture of Poly Haven's `wooden_table_02` (CC0), vendored under
+`.cache/assets/hdri`. They live in a private Hugging Face dataset of the DeformGuava organization; with access,
+`.venv/bin/python scripts/fetch_assets.py` downloads them at a pinned revision. Without them, scenes render in the
+plain room with a warning. The table wears the plank texture of Poly Haven's `wooden_table_02` (CC0), vendored under
 `src/deform_guava/sim/assets/textures` (sources and licenses of all vendored files are in
 `src/deform_guava/sim/assets/README.md`). `--backdrop <name>` on
 the demo and evaluation scripts, `make_genesis_env(task, backdrop=<name>)` or `eval: {backdrop: <name>}` in a layout
@@ -81,8 +91,9 @@ per frame and the peak GPU memory. `--spp` (32), `--tonemap` (`neutral`, `aces` 
 and `--no-denoise` set the tracer. The scene is lit by its backdrop HDRI alone, so Nyx needs the panoramas above. It
 exports the robots, the table with its planks, rigid objects, rope tubes, the IPC cloth and the reconstructed liquid
 surface, which renders opaque. In code, `make_genesis_env(task, nyx=Nyx(...))` (`deform_guava.sim.nyx`) traces the
-cameras in `Nyx.cameras` (all by default); depth still comes from the rasterizer. Nyx writes its scene export under
-`__nyx_cache__/` in the working directory.
+cameras in `Nyx.cameras` (all by default), wrist cameras included; depth still comes from the rasterizer. A batched
+scene (`BatchCore(..., nyx=Nyx(...))`, `scripts/batch_demos.py --renderer nyx`) traces every env in one pass. Nyx
+writes its scene export under `__nyx_cache__/` in the working directory.
 
 Then evaluate a model, summarize the run and export it as a dataset:
 
@@ -94,11 +105,12 @@ Then evaluate a model, summarize the run and export it as a dataset:
 
 Two harnesses drive the model, picked by `eval: {harness: guava | code}` in a layout or `--harness` on
 `deform_guava.eval.run` and `deform_guava.eval.batch`; both share the env setup, scoring, run folders and export.
-`guava` (the default) is the tool-calling harness above, on the rig's first arm. `code` (`deform_guava.agent.code`)
+`guava` (the default) is the tool-calling harness above, on the `franka` rig. `code` (`deform_guava.agent.code`)
 has the model reply with an intent and a block of Python, run in a persistent namespace in a child process. The
-namespace holds one object per arm of the task's own rig (`arm` on the Franka, `left` and `right` on the YAM pair)
-with joint, end-effector and gripper motion planned through the URDF kinematics, renderer depth and point clouds,
-camera projection, SAM3 `locate`/`segment` and drawing, plus `show` and `done`. The model sees the layout camera and
-the rig's wrist cameras (`eval: {cameras: [...]}` overrides them). Motion blocks only in simulated time, so in a
-batched scene an episode waiting on its code or its model holds its arm while the others keep stepping; tasks that
-cannot batch run one process per trial as with guava. `--sam3-url none` runs it without SAM3.
+namespace holds one object per arm of the task's own rig, or of `--rig` (`eval: {rig: ...}`): `arm` on the Franka,
+`left` and `right` on the YAM pair. Each has joint, end-effector and gripper motion planned through the URDF
+kinematics, renderer depth and point clouds, camera projection, SAM3 `locate`/`segment` and drawing, plus `show` and
+`done`. The model sees the layout camera and the rig's wrist cameras (`eval: {cameras: [...]}` overrides them).
+Motion blocks only in simulated time, so in a batched scene an episode waiting on its code or its model holds its
+arms while the others keep stepping; tasks that cannot batch run one process per trial as with guava.
+`--sam3-url none` runs it without SAM3.

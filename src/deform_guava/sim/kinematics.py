@@ -2,7 +2,9 @@
 
 Pure numpy and scipy, no simulator: anything that plans in Cartesian space (the scripted demos, the tasks' start
 poses) computes joint targets the same way whether the arm is simulated or real. Joint values are radians and
-quaternions are (w, x, y, z).
+quaternions are (w, x, y, z). ``MAX_JUMP`` (rad) is the most any joint may change between two consecutive solutions of
+a tracked path, which are ~1-2 cm and a few degrees apart: a larger change is a jump to another configuration of the
+arm (e.g. a wrist flip) that the arm would swing through, so planners treat that pose as out of reach.
 """
 from __future__ import annotations
 
@@ -12,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 from scipy.optimize import least_squares
+
+MAX_JUMP = 0.3
 
 
 def rpy_matrix(roll, pitch, yaw):

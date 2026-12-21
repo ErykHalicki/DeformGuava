@@ -1,5 +1,5 @@
-"""The code harness's counterpart of ``RolloutEngine``: the env (built the same way, on the task's own rig), the cameras
-the model sees, the segmenter behind ``locate`` and ``segment``, and the episode settings."""
+"""The code harness's counterpart of ``RolloutEngine``: the env (built the same way, on the task's own rig or on
+``rig``), the cameras the model sees, the segmenter behind ``locate`` and ``segment``, and the episode settings."""
 from __future__ import annotations
 
 from contextlib import nullcontext
@@ -18,13 +18,13 @@ class CodeEngine:
     OPTIONS = CodeOptions()
 
     def __init__(self, task_config: str | Path | dict, cameras: list[str], system_prompt: str | None = None, env=None,
-                 opts: CodeOptions = OPTIONS, idle=nullcontext):
+                 opts: CodeOptions = OPTIONS, idle=nullcontext, rig: str | None = None):
         from deform_guava.agent.perception import get_position_solver
 
         self.cfg = load_eval_config(task_config)
         self.opts = opts
         self.system_prompt = default_prompt(opts) if system_prompt is None else system_prompt
-        self.env = eval_env(self.cfg, env=env)
+        self.env = eval_env(self.cfg, rig=rig, env=env)
         self.cameras = list(cameras)
         self.segmenter = get_position_solver(self.cfg.robot) if self.cfg.robot.sam3_url else None
         self.idle = idle

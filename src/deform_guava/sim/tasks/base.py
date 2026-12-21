@@ -29,17 +29,19 @@ class InitialRobot:
     finger: float
 
 
+def per_arm(init: InitialRobot | list[InitialRobot]) -> list[InitialRobot]:
+    """``Task.initial_robot``'s result as one InitialRobot per arm."""
+    return [init] if isinstance(init, InitialRobot) else list(init)
+
+
 class Task:
     """A manipulation task. Subclasses add their objects to the scene and score the result. ``rig`` names the robot
-    station (``rig.RIGS``) the task runs on; the scene carries it as ``scene.rig``. ``video_view`` is the camera that
-    frames the task, ``(eye, target, fovy)`` in metres from the rig's workspace point on the table top; without one,
-    or on another rig than the task's own, the rig's video camera is used."""
+    station (``rig.RIGS``) the task runs on; the scene carries it as ``scene.rig``."""
 
     name = "task"
-    rig = "franka"
+    rig = "bimanual_yam"
     instruction = ""
     horizon = 100000
-    video_view: tuple | None = None
     particles = False
 
     def sim_settings(self) -> SimSettings:

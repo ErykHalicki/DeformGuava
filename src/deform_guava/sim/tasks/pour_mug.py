@@ -143,7 +143,6 @@ class PourMug(Task):
     particles = True
     fill = 0.55
     success_fraction = 0.8
-    video_view = ((0.50, 0.04, 0.26), (-0.03, 0.0, 0.11), 48.0)
 
     def sim_settings(self):
         pad = 3.0 / GRID_DENSITY - 3.0 / 128.0

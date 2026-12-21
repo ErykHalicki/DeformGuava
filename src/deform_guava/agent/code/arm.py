@@ -29,7 +29,7 @@ import numpy as np
 from deform_guava.agent.code import draw
 from deform_guava.agent.code.draw import vector3
 from deform_guava.sim.camera import intrinsics, pose_cv_world
-from deform_guava.sim.kinematics import matrix_rpy, rotation_error, rpy_matrix, transform
+from deform_guava.sim.kinematics import MAX_JUMP, matrix_rpy, rotation_error, rpy_matrix, transform
 
 FLIP = np.diag([1.0, -1.0, -1.0])
 GRIPPER_DOWN = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, -1.0], [-1.0, 0.0, 0.0]])
@@ -600,11 +600,16 @@ class Arm:
         out = []
         for i, s in enumerate(np.linspace(0.0, 1.0, n)):
             pos = p0 + s * (p1 - p0)
+            prev = seed
             seed, res_m, res_deg, reached = self._solve(pos, slerp([s]).as_matrix()[0], seed, free, restarts=0,
                                                         tol=tol)
             if not reached:
                 raise ValueError(f"point {i} of {n} on the line is "
                                  f"{self._out_of_reach(pos, seed, res_m, res_deg, free, tol)}")
+            jump = float(np.max(np.abs(np.asarray(seed) - np.asarray(prev))))
+            if jump > np.degrees(MAX_JUMP):
+                raise ValueError(f"point {i} of {n} on the line needs a joint to jump {jump:.0f} deg, to another "
+                                 "configuration of the arm; go there by another path or with move_joints")
             out.append(self._round(seed))
         return out
 

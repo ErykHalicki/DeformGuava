@@ -18,17 +18,15 @@ from .kinematics import mat_to_wxyz
 from .nyx import Nyx
 from .rig import RIGS
 from .scene import GenesisScene
-from .tasks.base import InitialRobot, Task
+from .tasks.base import InitialRobot, Task, per_arm
 
 
 def task_cameras(task: Task) -> dict[str, CameraPose | MountedCamera]:
-    """The cameras of the task's rig, fixed and mounted, plus ``taskview``: the task's video view placed on the rig,
-    or the rig's video camera when the task has none."""
+    """The cameras of the task's rig, fixed and mounted, plus ``taskview``: the rig's video camera."""
     rig = RIGS[task.rig]
     cameras: dict[str, CameraPose | MountedCamera] = dict(rig.cameras)
-    video = rig.view(*task.video_view) if task.video_view is not None else rig.video_camera
-    if video is not None:
-        cameras["taskview"] = video
+    if rig.video_camera is not None:
+        cameras["taskview"] = rig.video_camera
     return cameras
 
 
@@ -97,12 +95,16 @@ class GenesisRoboEnv:
                              backdrop=B.choose(self.backdrop, seed) if self.render_enabled else None, nyx=self.nyx)
         self.task.build(scene, rng)
         scene.build()
-        init = self.task.initial_robot(scene, rng)
-        inits = [init] if isinstance(init, InitialRobot) else list(init)
+        inits = per_arm(self.task.initial_robot(scene, rng))
         for arm, i in zip(scene.arms, inits):
             arm.reset(i.q, i.finger)
         self.task.after_reset(scene)
         self.scene = scene
+        return self.start(inits)
+
+    def start(self, inits: list[InitialRobot]) -> dict:
+        """Hold the arms at their initial poses for a few steps and return the first observation."""
+        scene = self.scene
         frac = [i.finger / arm.model.finger_max for arm, i in zip(scene.arms, inits)]
         self._gripper_fraction = frac[0] if len(frac) == 1 else np.array(frac)
         self._current_joints = np.concatenate([np.asarray(i.q, dtype=np.float64) for i in inits])
@@ -221,11 +223,6 @@ class GenesisRoboEnv:
 
 
 def make_genesis_env(task_name: str, rig: str | None = None, **kw) -> GenesisRoboEnv:
-    """The task's env. ``rig`` runs the task on another rig than its own (``rig.RIGS``), framed by that rig's video
-    camera: a task's ``video_view`` is set for its own rig's arms and table."""
-    from .tasks import TASKS
-    task = TASKS[task_name]()
-    if rig is not None and rig != task.rig:
-        task.rig = rig
-        task.video_view = None
-    return GenesisRoboEnv(task, **kw)
+    """The task's env, on its own rig or on ``rig`` (``rig.RIGS``)."""
+    from .tasks import make_task
+    return GenesisRoboEnv(make_task(task_name, rig), **kw)

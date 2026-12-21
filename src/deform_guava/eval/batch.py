@@ -35,7 +35,7 @@ from deform_guava import REPO
 from deform_guava.agent.engine.episode import write
 from deform_guava.eval.models import model_client
 from deform_guava.eval.run import (EPISODES, add_eval_arguments, cameras, check_arguments, make_engine, protocol,
-                                   system_prompt, task_config)
+                                   rig_of, system_prompt, task_config)
 from deform_guava.sim.batched import BatchCore, GpuMemSampler, NotBatchable, batchable, cpu_backend
 from deform_guava.sim.tasks import TASKS
 
@@ -106,7 +106,7 @@ def run_batched(a, trials, task_dir: Path):
     t = time.time()
     core = BatchCore(a.task, trials[:B], cameras=cameras(a), cam_size=(a.size, a.size),
                      pause_while_thinking=a.mode == "exact", lockstep=a.mode == "lockstep", layout_seeds=trials,
-                     video_size=a.video_size, backdrop=a.backdrop)
+                     video_size=a.video_size, backdrop=a.backdrop, rig=rig_of(a))
     build_s = time.time() - t
 
     sam3.requests = _IORequests(core)
@@ -175,7 +175,7 @@ def run_pool(a, trials, task_dir: Path, cores=None):
         (["--oracle"] if a.oracle else []) + (["--video-size", str(a.video_size)] if a.video_size else []) + \
         (["--native-tools"] if a.native_tools else []) + (["--sampling", a.sampling] if a.sampling else []) + \
         (["--system-prompt", str(a.system_prompt)] if a.system_prompt else []) + \
-        (["--cameras", *a.cameras] if a.cameras else []) + \
+        (["--cameras", *a.cameras] if a.cameras else []) + (["--rig", a.rig] if a.rig else []) + \
         [x for flag, v in (("--vlm-url", a.vlm_url), ("--provider", a.provider), ("--api-key-env", a.api_key_env),
                                     ("--reasoning-effort", a.reasoning_effort), ("--pin-provider", a.pin_provider)) if v
          for x in (flag, v)]
@@ -202,7 +202,7 @@ def run_pool(a, trials, task_dir: Path, cores=None):
 
     n = a.pool_procs or a.batch
     if cores:
-        n = min(a.batch if batchable(a.task) else n, len(cores))
+        n = min(a.batch if batchable(a.task, rig_of(a)) else n, len(cores))
     with ThreadPoolExecutor(n) as ex:
         list(ex.map(one, trials))
 
@@ -243,7 +243,7 @@ def main():
         cores = sorted(os.sched_getaffinity(0))
         print(f"{a.task}: one CPU world per trial on cores {cores}", flush=True)
         return run_pool(a, trials, task_dir, cores)
-    if not batchable(a.task):
+    if not batchable(a.task, rig_of(a)):
         print(f"{a.task} cannot share a batched scene; running one deform_guava.eval.run process per trial, "
               f"{a.pool_procs or a.batch} at a time", flush=True)
         return run_pool(a, trials, task_dir)

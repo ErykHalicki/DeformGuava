@@ -100,22 +100,24 @@ class Rig:
         x, y = self.workspace_center if xy is None else xy
         return np.array([x, y, self.table_top_z + dz])
 
-    def view(self, eye, target, fovy: float, size: tuple[int, int] | None = None) -> CameraPose:
-        """A camera at ``eye`` looking at ``target``, both offsets from the workspace point on the table top."""
-        o = self.table_point()
-        return look_at(o + np.asarray(eye, float), o + np.asarray(target, float), fovy, size=size)
-
     def table_bounds(self, margin: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
         c, h = np.array(self.table_center), np.array(self.table_half[:2]) - margin
         return c - h, c + h
 
-    def reachable(self, xy, arm: int | str) -> bool:
+    def spare_reach(self, points, arm: int | str) -> float:
+        """The least reach [m] the arm has to spare over the table points ``points`` (one point, or a sequence of
+        them; xy or xyz): negative when one of them is out of its ``reach``."""
         a = self.arms[self.arm_index(arm)]
-        r = float(np.linalg.norm(np.asarray(xy, dtype=float)[:2] - a.base_pos[:2]))
-        return a.reach[0] <= r <= a.reach[1]
+        xy = np.array([np.asarray(p, dtype=float)[:2] for p in ([points] if np.ndim(points[0]) == 0 else points)])
+        r = np.linalg.norm(xy - np.asarray(a.base_pos[:2]), axis=1)
+        return float(np.min(np.minimum(r - a.reach[0], a.reach[1] - r)))
 
-    def arms_reaching(self, xy) -> list[int]:
-        return [i for i in range(len(self.arms)) if self.reachable(xy, i)]
+    def reachable(self, xy, arm: int | str, margin: float = 0.0) -> bool:
+        return self.spare_reach(xy, arm) >= margin
+
+    def arm_for(self, points) -> int:
+        """The arm with the most reach to spare over every one of the table points ``points``."""
+        return int(np.argmax([self.spare_reach(points, i) for i in range(len(self.arms))]))
 
     def nearest_arm(self, xy) -> int:
         return int(np.argmin([np.linalg.norm(np.asarray(xy, dtype=float)[:2] - a.base_pos[:2]) for a in self.arms]))

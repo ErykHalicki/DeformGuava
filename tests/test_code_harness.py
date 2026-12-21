@@ -114,7 +114,7 @@ def test_arms_move_check_and_queue(rig):
 @renders
 def test_camera_geometry():
     env = _env("genesis_cube_stack_reverse", camera_width=160, camera_height=160, backdrop="none")
-    cams = ["frontview", "wrist"]
+    cams = ["frontview", "left_wrist"]
     ns = Namespace(env, cams, CodeOptions())
     ns.begin_episode()
     arm = ns.arms[0]
@@ -137,7 +137,7 @@ def test_camera_geometry():
         u, v = us[k], vs[k]
         np.testing.assert_allclose(arm.project(cam, pts[v, u]), [u, v], atol=0.6)
         np.testing.assert_allclose(arm.pixel_to_plane(cam, u, v, float(pts[v, u, 2])), pts[v, u], atol=2e-3)
-    marks = arm.annotate("frontview", points={"goal": [0.45, 0.0, 0.0]})
+    marks = arm.annotate("frontview", points={"goal": [0.3, 0.0, 0.0]})
     assert marks["goal"] is not None and marks["ee"] is not None and len(ns.shown) == 1
 
 
@@ -158,16 +158,18 @@ class ScriptedModel:
         return _reply(self.replies[sum(m["role"] == "assistant" for m in messages)])
 
 
-SCRIPT = [
-    "Look at the scene and keep the start pose.\n```python\nimport time\nstart = arm.state()['end_effector']\n"
-    "def lift(dz):\n    return arm.move_ee([0, 0, dz], frame='base')\n"
-    "print(arm.cameras(), bool(np.nanmin(arm.depth(arm.cameras()[0])) > 0))\n```",
-    "Lift 5 cm, think a little, and look closer.\n```python\nlift(0.05)\ntime.sleep(0.5)\n"
-    "show(arm.cameras()[0], crop=[0, 0, 64, 64], label='corner')\n```",
-    "I will think without code this time.",
-    "Finish.\n```python\nprint(round(arm.state()['end_effector']['xyz'][2] - start['xyz'][2], 2))\n"
-    "done(False, 'scripted')\n```",
-]
+def script(arm):
+    """A four-reply episode driving the arm named ``arm``."""
+    return [
+        f"Look at the scene and keep the start pose.\n```python\nimport time\nstart = {arm}.state()['end_effector']\n"
+        f"def lift(dz):\n    return {arm}.move_ee([0, 0, dz], frame='base')\n"
+        f"print({arm}.cameras(), bool(np.nanmin({arm}.depth({arm}.cameras()[0])) > 0))\n```",
+        f"Lift 5 cm, think a little, and look closer.\n```python\nlift(0.05)\ntime.sleep(0.5)\n"
+        f"show({arm}.cameras()[0], crop=[0, 0, 64, 64], label='corner')\n```",
+        "I will think without code this time.",
+        f"Finish.\n```python\nprint(round({arm}.state()['end_effector']['xyz'][2] - start['xyz'][2], 2))\n"
+        "done(False, 'scripted')\n```",
+    ]
 
 
 def _check_episode(folder):
@@ -197,8 +199,8 @@ def test_scripted_episode_and_export(tmp_path):
     from deform_guava.train.export import record
 
     cfg = task_config("genesis_cube_stack_reverse", size=128, sam3_url="none", backdrop="none")
-    engine = CodeEngine(cfg, ["frontview", "wrist"])
-    run_code_episode(engine, ScriptedModel(SCRIPT), 0, tmp_path, 0)
+    engine = CodeEngine(cfg, ["frontview", "left_wrist"])
+    run_code_episode(engine, ScriptedModel(script("left")), 0, tmp_path, 0)
     folder = tmp_path / "full" / "episode_000"
     _check_episode(folder)
     out = tmp_path / "export"
@@ -217,9 +219,10 @@ def test_batched_episodes(tmp_path, monkeypatch):
     ap = argparse.ArgumentParser()
     batch.add_eval_arguments(ap)
     a = ap.parse_args(["--task", "genesis_cube_stack_reverse", "--harness", "code", "--sam3-url", "none",
-                       "--size", "128", "--backdrop", "none", "--output-dir", str(tmp_path)])
+                       "--size", "128", "--backdrop", "none", "--cameras", "frontview", "left_wrist",
+                       "--output-dir", str(tmp_path)])
     a.batch, a.mode = 2, "free"
-    monkeypatch.setattr(batch, "model_client", lambda _: ScriptedModel(SCRIPT))
+    monkeypatch.setattr(batch, "model_client", lambda _: ScriptedModel(script("left")))
     task_dir = tmp_path / a.task
     task_dir.mkdir()
     batch.run_batched(a, [0, 1], task_dir)

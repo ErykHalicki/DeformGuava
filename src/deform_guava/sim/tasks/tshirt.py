@@ -104,7 +104,6 @@ class ShirtFold:
 
 class FoldTShirt(Task):
     name = "genesis_fold_tshirt"
-    rig = "bimanual_yam"
     instruction = "Fold the T-shirt: fold each sleeve in and fold the bottom half up over it."
     success_distance = 0.02
     success_vertex_error = 0.05

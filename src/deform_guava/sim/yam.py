@@ -102,6 +102,7 @@ YAM_ARM = ArmModel(
     morph=_morph,
     gravity_compensation=1.0,
     base_bottom=-0.010,
+    finger_depth=0.004,
     wrist_cameras={
         f"{arm}_wrist": mounted("link_6", eye=WRIST_CAMERA_EYE,
                                 target=tuple(np.add(WRIST_CAMERA_EYE, WRIST_CAMERA_FORWARD)), up=WRIST_CAMERA_UP,

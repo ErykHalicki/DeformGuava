@@ -25,7 +25,6 @@ class GuavaRigidTask(Task):
 
     aliases: dict[str, str] = {}
     randomize: dict = {}
-    video_view = ((0.72, 0.0, 0.50), (0.0, 0.0, 0.03), 50.0)
 
     def place_origin(self, scene: GenesisScene) -> np.ndarray:
         self.origin = scene.rig.table_point()
@@ -122,7 +121,6 @@ class ShellGame(GuavaRigidTask):
     CUP_HALF_Z, CUP_RADIUS, CUBE_HALF, LIFT_HEIGHT = 0.05250, 0.04330, 0.015, 0.08
     CUP_FLIPPED_QUAT = np.array([0.0, 1.0, 0.0, 0.0])
     ZONE_RANGES = [([-0.25, -0.13], [-0.10, 0.10]), ([-0.04, 0.04], [-0.10, 0.10]), ([0.13, 0.25], [-0.10, 0.10])]
-    video_view = ((0.0, 0.85, 0.52), (0.0, 0.0, 0.04), 50.0)
 
     def build(self, scene, rng):
         cups = [RA.Placeable(n, np.array([0, 0, -self.CUP_HALF_Z]), np.array([0, 0, self.CUP_HALF_Z]), self.CUP_RADIUS)

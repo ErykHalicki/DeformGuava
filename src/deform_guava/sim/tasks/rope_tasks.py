@@ -1,4 +1,4 @@
-"""Single-arm pick-move-release rope tasks on the DLO-Lab rod: weave two posts, thread a ring, separate two ropes, coil.
+"""Single-arm pick-move-release rope tasks on the DLO-Lab rod: weave two posts, thread a ring, separate two ropes.
 
 Layouts are given relative to the rig's workspace centre on its table top (``origin``), which on the Franka rig is
 the table centre."""
@@ -20,6 +20,7 @@ from .base import InitialRobot, Task, result
 THIN_R = 0.006
 ROPE_R = 0.009
 ROPE_DZ = ROPE_R + 0.001
+ROPE_GRIP_FORCE = 7.0
 
 
 def resample(path: np.ndarray, n: int) -> np.ndarray:
@@ -47,20 +48,8 @@ def winding(points_xy: np.ndarray, center, r_max: float) -> float:
     return float(np.sum(d[near]))
 
 
-def turning(points_xy, stride=2):
-    """Signed total turning of the rope tangent (rad), from chords spanning `stride` segments."""
-    t = points_xy[stride:] - points_xy[:-stride]
-    return float(np.sum(np.diff(np.unwrap(np.arctan2(t[:, 1], t[:, 0])))))
-
-
 def disk_mesh(radius, z, height=0.0015, sections=64):
     m = trimesh.creation.cylinder(radius=radius, height=height, sections=sections)
-    m.apply_translation((0.0, 0.0, z + 0.5 * height))
-    return m
-
-
-def annulus_mesh(r_in, r_out, z, height=0.0015, sections=96):
-    m = trimesh.creation.annulus(r_min=r_in, r_max=r_out, height=height, sections=sections)
     m.apply_translation((0.0, 0.0, z + 0.5 * height))
     return m
 
@@ -107,17 +96,19 @@ def ring_mjcf(tag: str, radius: float, tube: float, depth: float, n_seg: int = 3
 
 
 class RopeManipTask(Task):
-    """Rope tasks solved by grasping the rope (friction between the fingers), moving it and releasing it."""
+    """Rope tasks solved by grasping the rope (friction between the fingers), moving it and releasing it. The fingers
+    squeeze the rope with a damped ``ROPE_GRIP_FORCE`` each, whatever the arm's finger gains."""
 
     rope_color = (0.85, 0.20, 0.15)
+    rope_r = ROPE_R
     home = np.array([-0.05, 0.0, 0.20])
 
     stiffness_scale = 1.0
     max_speed = 2.0
 
     def sim_settings(self):
-        return SimSettings(substep_dt=1e-3, precision="64", table_friction=0.5, grip_position=-0.025,
-                           robot_friction=2.0)
+        return SimSettings(substep_dt=1e-3, precision="64", table_friction=0.5, grip_force=ROPE_GRIP_FORCE,
+                           grip_spring=True, robot_friction=2.0)
 
     def material(self):
         a = (THIN_R / ROPE_R) ** 4 * self.stiffness_scale
@@ -181,7 +172,6 @@ class WrapPost(RopeManipTask):
     max_rest_h = 0.03
     mean_rest_h = 0.015
     colors = {"green": (0.15, 0.62, 0.25), "orange": (0.96, 0.52, 0.10)}
-    video_view = ((0.42, 0.0, 0.60), (-0.04, 0.0, 0.0), 46.0)
 
     def sim_settings(self):
         s = super().sim_settings()
@@ -263,7 +253,7 @@ class ThreadRing(RopeManipTask):
     ring_center_h = 0.0
     tip_out = 0.04
     tail_out = 0.04
-    video_view = ((0.62, 0.0, 0.62), (-0.02, 0.0, 0.0), 50.0)
+    table_margin = 0.03
 
     stiffness_scale = 0.3
     table_friction = 0.8
@@ -277,18 +267,23 @@ class ThreadRing(RopeManipTask):
     def build(self, scene: GenesisScene, rng):
         """Two low arches (rings standing half sunk in the table) one behind the other along an axis running left to
         right or right to left in the front view, turned 25-35 degrees so the second ring is nearer the robot; the
-        rope lies behind the first ring with its end a few cm short of it, pointing roughly through both rings."""
+        rope lies behind the first ring with its end a few cm short of it, pointing roughly through both rings. The
+        rings straddle the rig's workspace point, moved along the axis only as far as keeps the rope on the table."""
         origin = self.place_origin(scene)
         phi = rng.choice([-1.0, 1.0]) * (np.pi / 2 + np.deg2rad(rng.uniform(25.0, 35.0)))
         u = np.array([np.cos(phi), np.sin(phi)])
         n = np.array([-u[1], u[0]])
         self.spacing = rng.uniform(0.24, 0.27)
-        c0 = origin[:2] + [-0.04 - 0.125 * u[0], 0.08 * u[1]] + rng.uniform(-0.015, 0.015, 2)
-        self.axis = np.array([u[0], u[1], 0.0])
-        self.ring_cs = [np.array([*(c0 + k * self.spacing * u), self.top + self.ring_center_h]) for k in (0, 1)]
+        c0 = origin[:2] - 0.5 * self.spacing * u + rng.uniform(-0.015, 0.015, 2)
         a = np.deg2rad(rng.uniform(-8.0, 8.0))
         d = np.cos(a) * u + np.sin(a) * n
         tip = c0 - rng.uniform(0.04, 0.07) * u + rng.uniform(-0.008, 0.008) * n
+        lo, hi = scene.rig.table_bounds(self.table_margin)
+        tail = tip - self.rope_len * d
+        shift = max([0.0] + [((lo[k] if u[k] > 0 else hi[k]) - tail[k]) / u[k] for k in range(2) if abs(u[k]) > 1e-9])
+        c0, tip = c0 + shift * u, tip + shift * u
+        self.axis = np.array([u[0], u[1], 0.0])
+        self.ring_cs = [np.array([*(c0 + k * self.spacing * u), self.top + self.ring_center_h]) for k in (0, 1)]
         self._add_named_rope(scene, "rope", line(tip, tip - self.rope_len * d, self.top + ROPE_DZ), self.rope_color)
         self.rope = scene.handles.entities["rope"]
         for k, (c, color) in enumerate(zip(self.ring_cs, self.ring_colors)):
@@ -357,7 +352,6 @@ class SeparateRopes(RopeManipTask):
     stiffness_scale = 0.3
     max_rest_h = 0.04
     layout_bounds = ((-0.14, -0.16), (0.13, 0.16))
-    video_view = ((0.62, -0.10, 0.58), (0.04, 0.0, 0.0), 46.0)
 
     def sim_settings(self):
         s = super().sim_settings()
@@ -420,37 +414,3 @@ class SeparateRopes(RopeManipTask):
                        "blue_in_zone": m["blue_in_blue_zone"] >= self.min_inside,
                        "resting_on_table": m["max_rope_z_above_table"] < self.max_rest_h
                        and m["min_rope_z_above_table"] > 0.0}, m)
-
-
-class CoilRope(RopeManipTask):
-    name = "genesis_coil_rope"
-    instruction = "Coil the long red rope inside the green circle so that it makes at least one full loop."
-    rope_len = 0.50
-    n_verts = 41
-    TARGET_XY = np.array([-0.02, 0.15])
-    target_r = 0.10
-    min_inside = 0.85
-    min_turn_deg = 360.0
-    video_view = ((0.55, -0.40, 0.50), (-0.02, 0.02, 0.0), 42.0)
-
-    def build(self, scene: GenesisScene, rng):
-        self.target_xy = self.place_origin(scene)[:2] + self.TARGET_XY
-        a = self.target_xy + np.array([0.075 + rng.uniform(-0.01, 0.01), 0.0])
-        b = a + self.rope_len * np.array([0.0, -1.0])
-        self._add_named_rope(scene, "rope", line(a, b, self.top + ROPE_DZ), self.rope_color)
-        self.rope = scene.handles.entities["rope"]
-        scene.add_visual_mesh("target", annulus_mesh(self.target_r - 0.008, self.target_r, self.top + 0.0004),
-                              (0.15, 0.70, 0.30), pos=(*self.target_xy, 0.0))
-
-    def object_names(self):
-        return {"rope": "red rope", "target": "green circle"}
-
-    def metrics(self, scene):
-        p = scene.positions("rope")
-        inside = float(np.mean(np.linalg.norm(p[:, :2] - self.target_xy, axis=1) <= self.target_r))
-        return {"fraction_inside": inside, "turning_deg": float(np.degrees(abs(turning(p[:, :2]))))}
-
-    def score(self, scene):
-        m = self.metrics(scene)
-        return result({"inside_circle": m["fraction_inside"] >= self.min_inside,
-                       "coiled": m["turning_deg"] >= self.min_turn_deg}, m)

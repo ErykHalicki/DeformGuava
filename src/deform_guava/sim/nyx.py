@@ -120,10 +120,10 @@ def add_cameras(scene, sizes: dict[str, tuple[int, int]]) -> dict:
     return sensors
 
 
-def read(sensor) -> np.ndarray:
-    """The sensor's frame of the current control step, HxWx3 uint8."""
+def read(sensor, env: int = 0) -> np.ndarray:
+    """The sensor's frame of env ``env`` at the current control step, HxWx3 uint8."""
     rgb = sensor.read().rgb
-    return np.ascontiguousarray(rgb.reshape(-1, *rgb.shape[-3:])[0, ..., :3].cpu().numpy())
+    return np.ascontiguousarray(rgb.reshape(-1, *rgb.shape[-3:])[env, ..., :3].cpu().numpy())
 
 
 def _is_tube(entity) -> bool:

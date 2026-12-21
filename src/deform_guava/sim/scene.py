@@ -24,7 +24,7 @@ from . import geometry as G
 from . import nyx as N
 from . import wood as W
 from .camera import CameraPose, MountedCamera, camera_sizes, genesis_camera
-from .kinematics import transform, wxyz_to_mat
+from .kinematics import MAX_JUMP, rotation_error, transform, wxyz_to_mat
 from .rig import ArmSpec, Rig
 
 _PRECISION: str | None = None
@@ -46,6 +46,10 @@ def to_np(x) -> np.ndarray:
 
 @dataclass
 class SimSettings:
+    """Once the closing fingers stop, each squeezes with ``grip_force``: as a set force, or with ``grip_spring`` as
+    its PD pulled ``grip_force / kp`` past where it stopped, so the squeeze is damped and the same on any arm.
+    ``grip_position`` instead holds the fingers at that opening."""
+
     substep_dt: float = 2e-4
     precision: str = "32"
     sph_particle_size: float = 0.01
@@ -64,6 +68,7 @@ class SimSettings:
     robot_friction: float = 0.9
     table_friction: float = 0.6
     grip_force: float = 20.0
+    grip_spring: bool = False
     grip_position: float | None = None
     rope_grasp: str = "friction"
     rigid: dict | None = None
@@ -114,6 +119,9 @@ class RopePinGrasp:
                 self.pinned.append((ent, ids))
 
 
+REACH_TOL = (0.005, np.radians(3.0))
+
+
 class Arm:
     """One arm of the rig: its entity, the joint targets it tracks, the finger state machine and its link handles.
 
@@ -132,6 +140,7 @@ class Arm:
         self.grasp_handler = None
         self.finger_mode, self.finger_closing, self.finger_v = "position", False, 0.0
         self.finger_hold: float | None = None
+        self._yaw_windows: dict[tuple, tuple[float, float]] = {}
 
     def bind(self, entity):
         m = self.model
@@ -139,8 +148,10 @@ class Arm:
         entity.set_dofs_kp(m.kp)
         entity.set_dofs_kv(m.kv)
         entity.set_dofs_force_range(-m.force, m.force)
+        self.finger_kp = float(m.kp[-1])
         if self.scene.settings.ipc is not None and m.ipc_finger_gains is not None:
             kp, kv, force = m.ipc_finger_gains
+            self.finger_kp = kp
             entity.set_dofs_kp(np.full(2, kp), self.fingers)
             entity.set_dofs_kv(np.full(2, kv), self.fingers)
             entity.set_dofs_force_range(np.full(2, -force), np.full(2, force), self.fingers)
@@ -186,6 +197,87 @@ class Arm:
         pos = Rb.T @ (np.asarray(pos_world, dtype=np.float64) - self.base[:3, 3])
         return self.model.ik(pos, Rb.T @ np.asarray(R_world, dtype=np.float64), self.q if q0 is None else q0, **kw)
 
+    def reach(self, pos_world, R_world, q0: np.ndarray) -> tuple[np.ndarray, bool]:
+        """Tracking IK from ``q0`` (no restarts, so the joints stay on q0's branch): the joints and whether they reach
+        the world pose within ``REACH_TOL`` (m, rad) with no joint moving more than ``kinematics.MAX_JUMP`` from q0, so a
+        solution on another branch of the arm counts as out of reach."""
+        Rb = self.base[:3, :3]
+        pos = Rb.T @ (np.asarray(pos_world, dtype=np.float64) - self.base[:3, 3])
+        q, dp, dr = self.model.chain.closest(pos, Rb.T @ np.asarray(R_world, dtype=np.float64), q0[:self.n], 60,
+                                             restarts=0)
+        return q, dp <= REACH_TOL[0] and dr <= REACH_TOL[1] and float(np.max(np.abs(q - q0[:self.n]))) <= MAX_JUMP
+
+    def yaw_window(self, pos_world, margin: float = 0.15, step: float = 0.05) -> tuple[float, float]:
+        """The grasp yaws (``down_rotation(yaw)``) the arm reaches at ``pos_world``, as one interval (lo, hi) that
+        turns continuously through them, ``margin`` inside its ends: the joint limits (the wrist's most of all) bound
+        it. Found from the URDF kinematics alone by sweeping the yaw with ``reach`` both ways from the reachable one
+        nearest the home pose's, seeded from the home joints, so it depends on the position only; cached on a 2 cm
+        grid. A position out of reach takes the window of the nearest reachable one on the way to the middle of the
+        arm's ``reach`` in its direction, between 2 and 20 cm above the table."""
+        cell = np.round(np.asarray(pos_world, dtype=np.float64) / 0.02) * 0.02
+        lo, hi = self.spec.reach
+        out = cell[:2] - self.base[:2, 3]
+        dist = float(np.linalg.norm(out))
+        anchor = self.base[:2, 3] + (out / dist if dist > 1e-9 else np.array([1.0, 0.0])) * 0.5 * (lo + min(hi, 1.0))
+        top = self.scene.rig.table_top_z
+        toward = np.array([*anchor, np.clip(cell[2], top + 0.02, top + 0.20)]) - cell
+        span = float(np.linalg.norm(toward))
+        for d in np.append(np.arange(0.0, span, 0.02), span):
+            key = tuple(np.round((cell + d * toward / max(span, 1e-9)) / 0.02).astype(int))
+            if key not in self._yaw_windows:
+                self._yaw_windows[key] = self._sweep_yaw(np.array(key) * 0.02, step)
+            if self._yaw_windows[key] is not None:
+                lo, hi = self._yaw_windows[key]
+                if hi - lo >= 2 * np.pi:
+                    return lo, hi
+                return lo + margin, max(hi - margin, lo + margin)
+        raise ValueError(f"{self.name} reaches no top-down grasp between {np.round(pos_world, 3)} and mid-reach")
+
+    def lift_height(self, xy, min_span: float = 0.6, step: float = 0.05) -> float:
+        """How high [m] above the table top the arm holds a top-down grasp over ``xy`` with at least ``min_span`` rad
+        of grasp yaw to turn through, to 2 cm (0 when it reaches none there)."""
+        top = self.scene.rig.table_top_z
+
+        def ok(cell):
+            key = tuple(np.round(np.array([xy[0], xy[1], top + 0.02 * cell]) / 0.02).astype(int))
+            if key not in self._yaw_windows:
+                self._yaw_windows[key] = self._sweep_yaw(np.array(key) * 0.02, step)
+            w = self._yaw_windows[key]
+            return w is not None and w[1] - w[0] >= min_span
+
+        lo, hi = 1, 40
+        if not ok(lo):
+            return 0.0
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            lo, hi = (mid, hi) if ok(mid) else (lo, mid)
+        return 0.02 * lo
+
+    def _sweep_yaw(self, pos, step):
+        home = self.spec.home_joints()
+        R = self.eef_world(home)[:3, :3]
+        yaws = np.arange(-np.pi, np.pi, step)
+        err = [np.linalg.norm(rotation_error(R, self.down_rotation(y))) for y in yaws]
+        Rb = self.base[:3, :3]
+        local = Rb.T @ (pos - self.base[:3, 3])
+        for y0 in yaws[np.argsort(err)][:8]:
+            q, dp, dr = self.model.chain.closest(local, Rb.T @ self.down_rotation(y0), home)
+            if dp <= REACH_TOL[0] and dr <= REACH_TOL[1]:
+                break
+        else:
+            return None
+        ends = []
+        for sign in (1.0, -1.0):
+            qk, y = q, y0
+            while abs(y - y0) < 2 * np.pi:
+                qn, ok = self.reach(pos, self.down_rotation(y + sign * step), qk)
+                if not ok:
+                    break
+                qk, y = qn, y + sign * step
+            ends.append(y)
+        hi, lo = ends
+        return float(lo), float(hi)
+
     def down_rotation(self, yaw: float = 0.0, xy=None) -> np.ndarray:
         """World eef rotation for a table-top grasp with the fingers travelling along ``yaw``. On a rig with a grasp
         tilt the approach leans that far off vertical, to the side of the finger travel that faces away from the
@@ -224,10 +316,13 @@ class Arm:
             self.finger_v, self.finger_closing = step / dt, True
             if blocked or self.q[n] <= 1e-3:
                 self.finger_mode, self.finger_closing, self.finger_v = "force", False, 0.0
-                if sc.settings.grip_position is None:
-                    self.entity.control_dofs_force(np.full(2, -sc.settings.grip_force), self.fingers)
-                else:
+                if sc.settings.grip_position is not None:
                     self.entity.control_dofs_position(np.full(2, sc.settings.grip_position), self.fingers)
+                elif sc.settings.grip_spring:
+                    hold = self.finger_opening() - sc.settings.grip_force / self.finger_kp
+                    self.entity.control_dofs_position(np.full(2, hold), self.fingers)
+                else:
+                    self.entity.control_dofs_force(np.full(2, -sc.settings.grip_force), self.fingers)
             else:
                 self.entity.control_dofs_position(self.q[n:], self.fingers)
             return True
@@ -244,6 +339,7 @@ class GenesisScene:
     CLOSE_SPEED = 0.05
     CONTACT_LAG = 0.0015
     STALL_SPEED = 0.01
+    env_idx = 0
 
     def __init__(self, settings: SimSettings, rig: Rig, cameras: dict[str, CameraPose | MountedCamera],
                  cam_size=(640, 480), render=True, video_size: int | None = None, backdrop: str | None = None,
@@ -397,13 +493,16 @@ class GenesisScene:
     def link_pose(self, link) -> np.ndarray:
         return transform(wxyz_to_mat(to_np(link.get_quat()).reshape(-1)), to_np(link.get_pos()).reshape(-1))
 
+    def per_arm(self, q_target, finger_target) -> tuple[list, list]:
+        """A ``control_step`` target as one joint vector and one opening per arm."""
+        return ([q_target], [finger_target]) if len(self.arms) == 1 else (list(q_target), list(finger_target))
+
     def control_step(self, q_target, finger_target):
         """Advance one 20 Hz control step (a single Genesis step) toward each arm's joint target and per-finger
         opening [m]. A single-arm rig takes one joint vector and one opening, a rig with several arms a sequence of
         each, in the rig's arm order."""
         dt = self.CONTROL_DT
-        if len(self.arms) == 1:
-            q_target, finger_target = [q_target], [finger_target]
+        q_target, finger_target = self.per_arm(q_target, finger_target)
         closing = [arm.command(q, f, dt) for arm, q, f in zip(self.arms, q_target, finger_target)]
         for arm, c in zip(self.arms, closing):
             if hasattr(arm.grasp_handler, "before_step"):
@@ -418,8 +517,9 @@ class GenesisScene:
         return self.handles.positions[name]()
 
     def camera_link(self, cam: MountedCamera):
-        """The link that carries a mounted camera, on the arm its ``robot`` names (the first arm by default)."""
-        return self.arm(cam.robot).link(cam.link)
+        """The link that carries a mounted camera, on the arm its ``robot`` names (the first arm by default); also
+        before the build, for the Nyx sensors."""
+        return self._arm_entities[self.rig.arm_index(cam.robot)].get_link(cam.link)
 
     def attach_cameras(self, cameras: dict, poses: dict):
         for key, cam in cameras.items():
@@ -435,11 +535,11 @@ class GenesisScene:
     def render(self, name: str, depth: bool = False):
         traced = self.traced.get(name)
         if traced is not None and not depth:
-            return N.read(traced)
+            return N.read(traced, self.env_idx)
         if isinstance(self.cam_poses[name.split("/")[0]], MountedCamera):
             self.cameras[name].move_to_attach()
         out = self.cameras[name].render(rgb=True, depth=depth)
-        rgb = to_np(out[0]) if traced is None else N.read(traced)
+        rgb = to_np(out[0]) if traced is None else N.read(traced, self.env_idx)
         if not depth:
             return rgb
         return rgb, to_np(out[1]).astype(np.float32)

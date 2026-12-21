@@ -2,10 +2,10 @@
 
     PYOPENGL_PLATFORM=egl python scripts/render_demos.py --tasks genesis_separate_ropes
     PYOPENGL_PLATFORM=egl python scripts/render_demos.py --tasks genesis_separate_ropes --wrist right
-    PYOPENGL_PLATFORM=egl python scripts/render_demos.py --tasks genesis_wrap_post --rig bimanual_yam --seed 3
+    PYOPENGL_PLATFORM=egl python scripts/render_demos.py --tasks genesis_wrap_post --rig franka --seed 3
 
-``--rig`` runs the tasks on another rig than their own (``rig.RIGS``). ``--wrist right|bottom`` tiles the robot's link-mounted cameras beside or under each view, into
-``<task>_<view>_wrist.mp4``. ``--renderer nyx`` path traces the recorded views (``deform_guava.sim.nyx``, in the
+``--rig`` runs the tasks on another rig than their own (``rig.RIGS``). ``--wrist right|bottom`` tiles the robot's
+link-mounted cameras beside or under each view, into ``<task>_<view>_wrist.mp4``. ``--renderer nyx`` path traces the recorded views (``deform_guava.sim.nyx``, in the
 ``nyx`` environment), into ``<task>_<view>_nyx.mp4`` and ``<task>_nyx.json``.
 """
 from __future__ import annotations
