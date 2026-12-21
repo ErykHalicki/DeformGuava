@@ -291,7 +291,7 @@ def wrap_post_demo(s, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, z=0.010, grasp_
 THREAD_MAX_STROKES = 10
 
 
-def thread_ring_stroke(task, rope, stop=0.022, reach=0.075, margin=0.012, tip_goal=0.06, max_push=np.inf):
+def thread_ring_stroke(task, rope, stop=0.022, reach=0.06, margin=0.012, tip_goal=0.06, max_push=np.inf):
     """Next stroke of the threading plan as (grasp xy, end xy), or None once the end is out past the second ring.
     The hand passes over the low arches but the fingers must stay `stop` from both ring planes along the threading
     axis, which splits the axis into three gaps: before the first ring, between the rings, past the second ring.
