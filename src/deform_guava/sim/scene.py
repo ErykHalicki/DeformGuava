@@ -82,7 +82,8 @@ class Handles:
 class RopePinGrasp:
     """Every arm in a scene with rope grasps it pinned, as DLO-Lab attaches a rope vertex kinematically: when the
     fingers stop closing, the rod vertices lying between the finger pads are welded to the hand at their current
-    offset; none there, nothing is attached. Opening the fingers detaches them."""
+    offset. Fingers that stopped before both pads reached the rope (on the table, say) hold nothing. Opening the
+    fingers detaches them."""
 
     PAD_HALF_WIDTH = 0.012
     PAD_LENGTH = 0.035
@@ -105,7 +106,9 @@ class RopePinGrasp:
         self.tried = True
         scene = arm.scene
         T = arm.tcp_pose()
-        half_gap = float(np.max(arm.measured_q()[arm.fingers])) + self.GAP_MARGIN
+        fingers = arm.measured_q()[arm.fingers]
+        half_gap = float(np.max(fingers)) + self.GAP_MARGIN
+        held, lo, hi = [], np.inf, -np.inf
         for name, ent in scene.handles.entities.items():
             if not isinstance(getattr(ent, "_real", ent), RodEntity):
                 continue
@@ -114,8 +117,13 @@ class RopePinGrasp:
                       & (loc[:, 2] >= -self.PAD_LENGTH) & (loc[:, 2] <= 0.01))
             ids = np.nonzero(inside)[0]
             if len(ids):
+                r = ent.material.segment_radius
+                held.append((ent, ids))
+                lo, hi = min(lo, loc[ids, 1].min() - r), max(hi, loc[ids, 1].max() + r)
+        if float(np.sum(fingers)) <= hi - lo + self.GAP_MARGIN:
+            for ent, ids in held:
                 ent.attach_to_link(arm.hand, ids)
-                self.pinned.append((ent, ids))
+            self.pinned = held
 
 
 REACH_TOL = (0.03, np.radians(10.0))

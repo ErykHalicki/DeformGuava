@@ -7,8 +7,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from deform_guava.demos.rope_demos import (REACH_MARGIN, finger_reach, lay_waypoints, lift_grasp, path_yaw,
-                                           reach_mask, rope_yaw, separate_plan, wiring_path, wiring_start_yaw, zone_of)
+from deform_guava.demos.rope_demos import (GRASP_DZ, REACH_MARGIN, finger_reach, lay_waypoints, lift_grasp, path_yaw,
+                                           reach_mask, rope_yaw, separate_plan, thread_ring_stroke, wiring_path,
+                                           wiring_start_yaw, zone_of)
 from deform_guava.demos.scripted import _axis_angle
 from deform_guava.sim.tasks import pour_mug as M
 
@@ -66,7 +67,7 @@ def pour_mug(env):
     yield call("release")
 
 
-def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95, lay_moves=3):
+def separate_ropes(env, budget=30, margin=0.035, min_inside=0.95, lay_moves=3):
     """Lift each rope clear of the table by a grasp near an end whose open fingers miss the other rope, carry it over
     its zone and lay it along the zone by lowering it on a straight slope in short moves, the rope lying on top more
     often first (rope_demos.separate_plan); then, while the call budget lasts, drag any part left outside its zone
@@ -101,7 +102,7 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
             yield tool("rotate", angle_deg=round(float(a), 2), axis="z")
         v = p[k]
         yield tool("move", target_position=table(env, [v[0], v[1], top + 0.08]))
-        yield tool("move", target_position=table(env, [v[0], v[1], top + grasp_z]))
+        yield tool("move", target_position=table(env, [v[0], v[1], top + GRASP_DZ]))
         yield tool("close_gripper")
         return k, v
 
@@ -137,10 +138,9 @@ def separate_ropes(env, grasp_z=0.011, budget=30, margin=0.035, min_inside=0.95,
             yield tool("release")
 
 
-def thread_ring(env, grasp_z=0.008, carry_z=0.016, budget=30, max_closes=2):
+def thread_ring(env, carry_z=0.019, budget=30, max_closes=2):
     """Strokes from thread_ring_stroke. close_gripper can report a grasp before the fingers squeeze the rope; when the
     fingers are not yet gripping, close again."""
-    from deform_guava.demos.rope_demos import thread_ring_stroke
     task, scene = env.task, env.scene
     u = task.axis[:2]
     _, R = eef(env)
@@ -149,12 +149,12 @@ def thread_ring(env, grasp_z=0.008, carry_z=0.016, budget=30, max_closes=2):
     yield call("rotate", angle_deg=round(float(a), 2), axis="z")
     used = 1
     while used + 5 <= budget:
-        st = thread_ring_stroke(task, scene.positions("rope"))
+        st = thread_ring_stroke(task, scene.positions("rope"), scene.arms[0])
         if st is None:
             break
-        (gx, gy), (ex, ey) = st
+        (gx, gy), (ex, ey), _ = st
         yield call("move", target_position=table(env, [gx, gy, task.top + 0.10]))
-        yield call("move", target_position=table(env, [gx, gy, task.top + grasp_z]))
+        yield call("move", target_position=table(env, [gx, gy, task.top + GRASP_DZ]))
         yield call("close_gripper")
         used += 3
         for _ in range(max_closes - 1):
@@ -198,7 +198,7 @@ def fold_tshirt(env, arc_points=6, arc_height=0.8, min_height=0.04, overshoot=0.
         yield call("release")
 
 
-def wrap_post(env, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, n_way=13, grasp_z=0.010, z=0.010, hover=0.12,
+def wrap_post(env, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, n_way=13, z=GRASP_DZ, hover=0.12,
               min_turn_deg=12.0):
     """DLO-Lab's wiring-post motion (rope_demos.wiring_path): close across the rope near its end beside the first post,
     then lead it through `n_way` low waypoints along the S path, turning the wrist with the path tangent, and release."""
@@ -222,7 +222,7 @@ def wrap_post(env, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, n_way=13, grasp_z=
 
     yield from turn(yaw)
     yield call("move", target_position=table(env, [p[k, 0], p[k, 1], task.top + hover]))
-    yield call("move", target_position=table(env, [p[k, 0], p[k, 1], task.top + grasp_z]))
+    yield call("move", target_position=table(env, [p[k, 0], p[k, 1], task.top + GRASP_DZ]))
     yield call("close_gripper")
     cur = yaw
     for i in np.linspace(0, len(path) - 1, n_way + 1)[1:].round().astype(int):

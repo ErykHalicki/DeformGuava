@@ -1,10 +1,12 @@
 """Scripted pick-move-release demos for the rope tasks in tasks/rope_tasks.py (top-down grasps only). Strokes go to
 the arm with the most reach to spare over them (``Rig.arm_for``): one arm for the whole wiring path, the arm on its
-zone's side for each rope of separate_ropes, and for each threading push the arm already at work while it has reach
-to spare (``take``). Heights are above the table top. Grasp yaws stay within the active arm's yaw window
+zone's side for each rope of separate_ropes, and for each threading push an arm that can lean its hand away from the
+ring (``lean_grasp``). Heights are above the table top. Grasp yaws stay within the active arm's yaw window
 (``Arm.yaw_window``, from its joint limits): a window ``w`` is a (lo, hi) pair. A rope grasp opens each finger
 ``ROPE_OPEN`` from the centre on any arm, enough for the rope and no wider, so the fingers stay clear of what lies
-beside it; the fingers then sweep ``finger_reach`` either side of the grasp along their travel."""
+beside it; the fingers then sweep ``finger_reach`` either side of the grasp along their travel. Every grasp is
+``GRASP_DZ`` up: the fingertips reach up to 9 mm past the TCP, and lower down they press on the table, whose friction
+stops them before they close."""
 from __future__ import annotations
 
 import numpy as np
@@ -18,6 +20,7 @@ KEEP_SPARE = 0.10
 LIFT_CLEAR = 0.05
 ROPE_OPEN = 0.022
 POST_CLEAR = 0.005
+RING_CLEAR = 0.003
 
 
 def fold(yaw, w):
@@ -253,7 +256,7 @@ def clear_yaw(g, yaw, w, centres, radius, half_span, need=POST_CLEAR, step=0.1):
     return best[1]
 
 
-def wrap_post_demo(s, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, z=0.010, grasp_z=0.010, steps_per=3, blend=0.5):
+def wrap_post_demo(s, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, z=GRASP_DZ, steps_per=3, blend=0.5):
     """DLO-Lab's wiring-post motion: one grasp near the rope end beside the first post, held for the whole episode,
     leading that end along one low continuous S path through the posts (wiring_path) while the trailing rope follows.
     The grasp turns off square to the rope as far as its fingers need to clear the posts (``clear_yaw``); the wrist
@@ -266,10 +269,10 @@ def wrap_post_demo(s, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, z=0.010, grasp_
     reach = max(finger_reach(a, task.rope_r) for a in s.env.scene.arms)
     path, _ = wiring_path(task, p, k, rl, wrap_deg, hug, reach=reach)
     switch(s, s.env.rig.arm_for(np.vstack([p[k, :2], path])))
-    w = window(s, p[k, :2], grasp_z)
+    w = window(s, p[k, :2])
     yaw = wiring_start_yaw(path, rope_yaw(p, k, w), w)
     yaw = clear_yaw(p[k, :2], yaw, w, np.array(list(task.posts.values())), task.post_r, finger_reach(s.arm))
-    pick(s, p[k, :2], yaw, z=grasp_z, lift=z)
+    pick(s, p[k, :2], yaw, lift=z)
     yaw = s.yaw
     top = table_top(s)
     for i, xy in enumerate(path):
@@ -291,13 +294,17 @@ def wrap_post_demo(s, g=0.015, rl=0.05, wrap_deg=190.0, hug=0.5, z=0.010, grasp_
 THREAD_MAX_STROKES = 10
 
 
-def thread_ring_stroke(task, rope, stop=0.022, reach=0.06, margin=0.012, tip_goal=0.06, max_push=np.inf):
-    """Next stroke of the threading plan as (grasp xy, end xy), or None once the end is out past the second ring.
-    The hand passes over the low arches but the fingers must stay `stop` from both ring planes along the threading
-    axis, which splits the axis into three gaps: before the first ring, between the rings, past the second ring.
-    The rope is taken `reach` behind its end in the furthest gap that leaves `margin` to the end and carried to the
-    far side of that gap (poking the end through the next ring), or, past the second ring, pulled out to the goal;
-    at most `max_push` along the axis per stroke."""
+def thread_ring_stroke(task, rope, arm, margin=0.012, tip_goal=0.06, max_push=np.inf):
+    """Next stroke of the threading plan as (grasp xy, end xy, side), or None once the end is out past the second ring;
+    `side` is the way along the axis (1 or -1) that leads away from the ring the stroke comes nearest.
+    The hand passes over the low arches but the TCP must stay `stop` from both ring planes along the threading axis
+    for the fingers of `arm` to clear the arches, which splits the axis into three gaps: before the first ring, between
+    the rings, past the second ring. The rope is taken in the furthest gap that leaves `margin` to its end, as little
+    behind the end (`reach`) as still brings the end into the next gap, and carried to the far side of its gap (poking
+    the end through the next ring), or, past the second ring, pulled out to the goal; at most `max_push` along the
+    axis per stroke."""
+    stop = task.ring_tube + arm.model.finger_half_width + RING_CLEAR
+    reach = 2 * stop + margin + task.rope_len / (len(rope) - 1)
     u, c0, S = task.axis[:2], task.ring_cs[0][:2], task.spacing
     a = (rope[:, :2] - c0) @ u
     tip = a[[0, -1]].max()
@@ -308,7 +315,25 @@ def thread_ring_stroke(task, rope, stop=0.022, reach=0.06, margin=0.012, tip_goa
     ok = np.nonzero((a >= lo) & (a <= hi))[0]
     j = int(ok[np.argmin(np.abs(a[ok] - np.clip(tip - reach, lo, hi)))])
     end = min(hi if np.isfinite(hi) else a[j] + S + tip_goal + 0.03 - tip, a[j] + max_push)
-    return rope[j, :2], c0 + end * u
+    return rope[j, :2], c0 + end * u, 1 if a[j] - lo < hi - end else -1
+
+
+def lean_grasp(s, points, yaw, side):
+    """The arm and jaw yaw (``yaw`` or its half turn) for a stroke over the table points. On a rig that tilts its
+    grasps the hand leans to one side of the finger travel, and the half turn swaps the side: an arm in reach that can
+    lean the hand towards ``side`` comes first, then the active arm while it has ``KEEP_SPARE`` of reach to spare,
+    then the arm with the most."""
+    top, options = table_top(s), []
+    for i, arm in enumerate(s.env.scene.arms):
+        ws = [arm.yaw_window(np.array([p[0], p[1], top + GRASP_DZ])) for p in points]
+        lo, hi = max(w[0] for w in ws), min(w[1] for w in ws)
+        spare = s.env.rig.spare_reach(points, i)
+        for y in yaw + np.pi * np.arange(-3, 4):
+            if lo <= y <= hi:
+                clear = -float(arm.down_rotation(y)[:2, 2] @ side) > -1e-6
+                keep = i == s.active and spare >= KEEP_SPARE
+                options.append((spare > 0, clear, keep, spare, -abs(y - 0.5 * (lo + hi)), i, y))
+    return max(options)[-2:]
 
 
 def settle_rotation(s, R, tol=0.03, max_steps=60):
@@ -321,30 +346,29 @@ def settle_rotation(s, R, tol=0.03, max_steps=60):
         s.wait(1)
 
 
-def thread_ring_demo(s, grasp_z=0.008, carry_z=0.016, max_push=0.10, **stroke):
+def thread_ring_demo(s, carry_z=0.019, max_push=0.10, **stroke):
     """Thread the rope through both rings with top-down grasps closing across the threading axis, a short way
     behind its end: push the end through a ring, regrasp it on the far side, and repeat. Pushes go at most
-    `max_push` along the axis, each made by the arm already at work while it has reach to spare (``take``), so the
-    arms hand over between pushes; the jaws close across the axis at a yaw the arm holds at both ends of the push, and
-    a fresh arm turns them before it comes down."""
+    `max_push` along the axis; the jaws close across the axis at a yaw the arm holds at both ends of the push, by the
+    arm and half turn that lean the hand away from the ring (``lean_grasp``), so the arms hand over between pushes. A
+    fresh arm, or one that changes its half turn, turns the jaws before it comes down."""
     task = s.env.task
     u = task.axis[:2]
     across = np.arctan2(u[1], u[0]) + np.pi / 2
     s.wait(5)
     for _ in range(THREAD_MAX_STROKES):
-        st = thread_ring_stroke(task, s.env.scene.positions("rope"), max_push=max_push, **stroke)
+        st = thread_ring_stroke(task, s.env.scene.positions("rope"), s.arm, max_push=max_push, **stroke)
         if st is None:
             break
-        take(s, [st[0], st[1]])
-        w0, w1 = window(s, st[0], grasp_z), window(s, st[1], carry_z)
-        both = (max(w0[0], w1[0]), min(w0[1], w1[1]))
-        yaw = fold(across, both if both[0] < both[1] else w0)
-        if s.yaw is None:
+        arm, yaw = lean_grasp(s, st[:2], across, st[2] * u)
+        if arm != s.active:
+            switch(s, arm)
+        if s.yaw is None or abs(yaw - s.yaw) > 0.5:
             go(s, s.pos, yaw, steps=40)
             settle_rotation(s, down(s, yaw))
-        pick(s, st[0], yaw, z=grasp_z, lift=carry_z)
+        pick(s, st[0], yaw, lift=carry_z)
         s.move([st[1][0], st[1][1], table_top(s) + carry_z], steps=30)
-        release(s, z=grasp_z, open_steps=20)
+        release(s, z=GRASP_DZ, open_steps=20)
     s.wait(20)
 
 

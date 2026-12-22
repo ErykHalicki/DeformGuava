@@ -25,8 +25,9 @@ class ArmModel:
     x. ``kp``, ``kv`` and ``force`` are the PD gains and force limits of the joints followed by the two fingers.
     ``base_bottom`` is how far the base plate reaches below the base frame. ``finger_depth`` is how far each finger's
     body reaches out past its pad along the finger travel, so open fingers sweep ``opening + finger_depth`` either
-    side of the TCP. ``ipc_density`` and
-    ``ipc_finger_gains`` replace the link density and the finger gains when the IPC coupler holds the fingers."""
+    side of the TCP; ``finger_half_width`` is how far they reach either side of it across that travel, up to
+    3 cm above the TCP. ``ipc_density`` and ``ipc_finger_gains`` replace the link density and the finger gains when the
+    IPC coupler holds the fingers."""
 
     name: str
     urdf: Path
@@ -46,6 +47,7 @@ class ArmModel:
     gravity_compensation: float = 0.0
     base_bottom: float = 0.0
     finger_depth: float = 0.0
+    finger_half_width: float = 0.0
     wrist_cameras: dict[str, MountedCamera] = field(default_factory=dict)
     ipc_density: float | None = None
     ipc_finger_gains: tuple[float, float, float] | None = None
