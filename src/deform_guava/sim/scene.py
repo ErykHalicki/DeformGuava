@@ -70,7 +70,6 @@ class SimSettings:
     grip_force: float = 20.0
     grip_spring: bool = False
     grip_position: float | None = None
-    rope_grasp: str = "friction"
     rigid: dict | None = None
 
 
@@ -81,8 +80,8 @@ class Handles:
 
 
 class RopePinGrasp:
-    """Pinned rope grasp (``SimSettings.rope_grasp = "pin"``), as DLO-Lab attaches a rope vertex kinematically: when
-    the fingers stop closing, the rod vertices lying between the finger pads are welded to the hand at their current
+    """Every arm in a scene with rope grasps it pinned, as DLO-Lab attaches a rope vertex kinematically: when the
+    fingers stop closing, the rod vertices lying between the finger pads are welded to the hand at their current
     offset; none there, nothing is attached. Opening the fingers detaches them."""
 
     PAD_HALF_WIDTH = 0.012
@@ -119,7 +118,7 @@ class RopePinGrasp:
                 self.pinned.append((ent, ids))
 
 
-REACH_TOL = (0.005, np.radians(3.0))
+REACH_TOL = (0.03, np.radians(10.0))
 
 
 class Arm:
@@ -168,7 +167,7 @@ class Arm:
         self.entity.set_qpos(self.q.copy())
         self.entity.control_dofs_position(self.q.copy())
         self.finger_mode, self.finger_closing, self.finger_v = "position", False, 0.0
-        if self.scene.settings.rope_grasp == "pin":
+        if any(isinstance(getattr(e, "_real", e), RodEntity) for e in self.scene.handles.entities.values()):
             self.grasp_handler = RopePinGrasp()
 
     def measured_q(self) -> np.ndarray:

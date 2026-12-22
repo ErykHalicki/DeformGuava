@@ -21,6 +21,7 @@ THIN_R = 0.006
 ROPE_R = 0.009
 ROPE_DZ = ROPE_R + 0.001
 ROPE_GRIP_FORCE = 7.0
+ROPE_LINEAR_DENSITY = 0.06
 
 
 def resample(path: np.ndarray, n: int) -> np.ndarray:
@@ -97,7 +98,9 @@ def ring_mjcf(tag: str, radius: float, tube: float, depth: float, n_seg: int = 3
 
 class RopeManipTask(Task):
     """Rope tasks solved by grasping the rope (friction between the fingers), moving it and releasing it. The fingers
-    squeeze the rope with a damped ``ROPE_GRIP_FORCE`` each, whatever the arm's finger gains."""
+    squeeze the rope with a damped ``ROPE_GRIP_FORCE`` each, whatever the arm's finger gains, and the rope vertices
+    between them are pinned to the hand until it opens. The rope weighs ``ROPE_LINEAR_DENSITY`` (kg/m), as a 9 mm
+    braided rope does."""
 
     rope_color = (0.85, 0.20, 0.15)
     rope_r = ROPE_R
@@ -112,9 +115,9 @@ class RopeManipTask(Task):
 
     def material(self):
         a = (THIN_R / ROPE_R) ** 4 * self.stiffness_scale
-        return RodMaterial(segment_radius=ROPE_R, segment_mass=0.003, K=1e5 * (THIN_R / ROPE_R) ** 2, E=5e4 * a,
-                           G=2.5e5 * a, plastic_yield=np.inf, use_inextensible=True, contact_damping_ratio=0.2,
-                           max_speed=self.max_speed)
+        return RodMaterial(segment_radius=ROPE_R, segment_mass=ROPE_LINEAR_DENSITY * self.rope_len / (self.n_verts - 1),
+                           K=1e5 * (THIN_R / ROPE_R) ** 2, E=5e4 * a, G=2.5e5 * a, plastic_yield=np.inf,
+                           use_inextensible=True, contact_damping_ratio=0.2, max_speed=self.max_speed)
 
     def _add_named_rope(self, scene: GenesisScene, name: str, path_xyz, color, material=None, n_verts=None):
         verts = resample(np.asarray(path_xyz, float), n_verts or self.n_verts)
@@ -176,7 +179,6 @@ class WrapPost(RopeManipTask):
     def sim_settings(self):
         s = super().sim_settings()
         s.table_friction = 0.8
-        s.rope_grasp = "pin"
         return s
 
     def layout(self, rng):
@@ -255,13 +257,12 @@ class ThreadRing(RopeManipTask):
     tail_out = 0.04
     table_margin = 0.03
 
-    stiffness_scale = 10.0
+    stiffness_scale = 1.5
     table_friction = 0.8
 
     def sim_settings(self):
         s = super().sim_settings()
         s.table_friction = self.table_friction
-        s.rope_grasp = "pin"
         s.substep_dt = 5e-4
         return s
 
@@ -270,7 +271,7 @@ class ThreadRing(RopeManipTask):
         right or right to left in the front view, turned 25-35 degrees so the second ring is nearer the robot; the
         rope lies behind the first ring with its end a few cm short of it, pointing roughly through both rings. The
         rings straddle the rig's workspace point, moved along the axis only as far as keeps the rope on the table. The
-        rope is a stiff cable (bending stiffness about 5e-4 N m^2): an end held 6 cm out is pushed through a ring, and
+        rope is a stiff cable (bending stiffness about 8e-5 N m^2): an end held 6 cm out is pushed through a ring, and
         a softer rope buckles under less force than the table friction on that end. Bending forces are explicit, so
         a rope this stiff needs half-length substeps to stay stable."""
         origin = self.place_origin(scene)

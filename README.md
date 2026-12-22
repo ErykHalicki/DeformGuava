@@ -59,7 +59,8 @@ least-squares IK within the URDF's joint limits), which is numpy and scipy only,
 The Franka reads Genesis's `panda_bullet/panda.urdf` and the YAM `assets/yam/yam.urdf`, its arm chain converted from the
 MJCF. `scene.arms[i]` is the simulated arm (`ik`, `tcp_world`, `down_rotation`, `finger_opening`, ...), in world
 coordinates. The rope tasks squeeze the rope with the same damped force on every arm (`SimSettings.grip_spring`),
-whatever its finger gains.
+whatever its finger gains, and pin the rope vertices between the closed fingers to the hand until it opens, as
+DLO-Lab does. Ropes weigh 60 g/m, like a 9 mm braided rope.
 
 `--wrist right` (or `bottom`) tiles the rig's wrist camera views beside (or under) the main one, into
 `<task>_closeup_wrist.mp4`.
