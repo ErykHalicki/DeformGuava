@@ -17,7 +17,7 @@ sim = [
 ipc = ["pyuipc==0.0.30"]
 nyx = [
     { include-group = "sim" }, "gs-nyx==0.1.9",
-    "gs-nyx-plugin @ git+https://github.com/ErykHalicki/gs-nyx-plugin@f86c066b19909637c8412546f8e52136cdf6bd88",
+    "gs-nyx-plugin @ git+https://github.com/ErykHalicki/gs-nyx-plugin@514d90a9b08b29416e975e675f271ef155164175",
 ]
 vlm = ["torch==2.14.1", "torchvision==0.29.1", "transformers==5.17.0", "accelerate", "safetensors", "einops", "psutil"]
 sam3 = [
